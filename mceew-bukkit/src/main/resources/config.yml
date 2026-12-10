@@ -232,6 +232,8 @@ Sound:
 Countdown:
   # 总开关（默认开: 新装即生效, 不需要额外开启）
   enable: true
+  # 接收倒计时的权限节点；留空 "" 表示所有玩家都收（与 mceew.notify.* 同一套权限体系）
+  permission-node: "mceew.countdown"
   # 低于该震级不提醒（震级是震源属性，不随距离衰减）
   min-magnitude: 4.0
   # 玩家位置预估烈度低于该值不提醒
@@ -306,17 +308,17 @@ Countdown:
     # 本地烈度 >= 该阈值时，预警到达瞬间立即发 Title（不等倒计时归零）
     # 按烈度分级措辞（避免"烈度3也叫强震预警"吓人），可分别修改
     strong-titles:
-      3: "&e有感地震提醒"
-      4: "&6明显有感"
-      5: "&c较强震感"
-      6: "&c⚠ &4强震预警"
-      7: "&4☠ &4毁灭性地震"
+      "3": "&e有感地震提醒"
+      "4": "&6明显有感"
+      "5": "&c较强震感"
+      "6": "&c⚠ &4强震预警"
+      "7": "&4☠ &4毁灭性地震"
     strong-subtitles:
-      3: "&6{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请留意安全"
-      4: "&6{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请就近避险"
-      5: "&c{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请立即避险"
-      6: "&4{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请立即避险，保护头部"
-      7: "&4{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请立即逃生，远离一切建筑物"
+      "3": "&6{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请留意安全"
+      "4": "&6{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请就近避险"
+      "5": "&c{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请立即避险"
+      "6": "&4{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请立即避险，保护头部"
+      "7": "&4{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请立即逃生，远离一切建筑物"
     # 强震 Title 重复刷新间隔（秒）：1 = 每秒刷新倒计时，0 = 只发一次
     strong-repeat-seconds: 1
   # 倒计时声音（可选）:

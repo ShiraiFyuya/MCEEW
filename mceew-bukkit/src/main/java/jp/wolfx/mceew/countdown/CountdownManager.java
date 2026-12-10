@@ -49,6 +49,7 @@ public final class CountdownManager {
         long lastStrongSentMs;
         long lastTitleSec = -1; // 已显示 Title 的秒数(防重复/卡滞)
         long lastVoiceSec = -1; // 已报数的秒数(小米式逐秒报数去重)
+        long lastBarSec = -1;   // BossBar 已渲染的秒数(避免每 250ms 重算模板)
 
         ActiveCountdown(long endEpochMs, long startEpochMs, double totalSeconds, double distanceKm, double depthKm,
                         String region, double magnitude, double feltIntensity, boolean titleOnly) {
@@ -109,6 +110,7 @@ public final class CountdownManager {
     private String vanillaAnnounceKey; // 触发预警音的原版音效 key, 按烈度连响次数区分
     private boolean logUnknownIp;
     private double[] fallbackLocation; // used when IP lookup yields no coordinates (null = disabled)
+    private String permissionNode = "mceew.countdown"; // 空串 = 不检查权限
     private String fallbackIp; // non-null when fallback-location is configured as an IP address
 
     private Ip2RegionSearcher searcher;
@@ -393,6 +395,16 @@ public final class CountdownManager {
                 }
             });
         }
+
+        logger.info("Countdown loaded: enabled=" + enabled
+                + ", speedTiers=" + speedTable.size()
+                + ", distanceTiers=" + maxDistanceByMag.size()
+                + ", attenuation=" + (attenuationEnabled
+                        ? "on(" + attA + "/" + attB + "/" + attC + "/" + attD + ")"
+                        : "off")
+                + ", minMagnitude=" + minMagnitude
+                + ", minIntensity=" + minIntensity
+                + ", permission=" + (permissionNode == null || permissionNode.isEmpty() ? "<none>" : permissionNode));
     }
 
     public void shutdown() {
@@ -444,6 +456,7 @@ public final class CountdownManager {
                               double magnitude, long originEpoch, String regionName,
                               double reportMaxIntensity) {
         if (player == null || !player.isOnline()) return;
+        if (permissionNode != null && !permissionNode.isEmpty() && !player.hasPermission(permissionNode)) return;
         double[] loc = locate(player);
         if (loc == null) {
             loc = fallbackLocation();
@@ -472,9 +485,7 @@ public final class CountdownManager {
         if (attenuationEnabled) {
             // 小米手机预警口径: I = a + b*M + c*ln(水平距离 + d)
             // (小米 CalcCountdown: a=2.941 b=1.363 c=-1.494 d=7, 距离用水平距离不用震源距)
-            feltIntensity = attA + attB * magnitude + attC * Math.log(distanceKm + attD);
-            if (feltIntensity < 0) feltIntensity = 0;
-            if (feltIntensity > 12) feltIntensity = 12;
+            feltIntensity = CountdownMath.feltIntensity(magnitude, distanceKm, attA, attB, attC, attD);
         } else {
             feltIntensity = reportMaxIntensity;
         }
@@ -727,18 +738,7 @@ public final class CountdownManager {
     }
 
     private static String digitKey(int n) {
-        switch (n) {
-            case 1: return "one";
-            case 2: return "two";
-            case 3: return "three";
-            case 4: return "four";
-            case 5: return "five";
-            case 6: return "six";
-            case 7: return "seven";
-            case 8: return "eight";
-            case 9: return "nine";
-            default: return "ten";
-        }
+        return CountdownMath.digitKey(n);
     }
 
     /** 从 city_coords 键构建 省→市→区 层级树(供 Tab 补全)。 */
@@ -1096,7 +1096,11 @@ public final class CountdownManager {
                 bar.setColor(colorFor(cd.feltIntensity));
             }
             bar.setProgress(Math.max(0.0, Math.min(1.0, remainMs / (cd.totalSeconds * 1000.0))));
-            bar.setTitle(renderTitle(cd, remainMs));
+            long barSec = Math.max(0, remainMs / 1000);
+            if (barSec != cd.lastBarSec) {
+                cd.lastBarSec = barSec;
+                bar.setTitle(renderTitle(cd, remainMs));
+            }
         }
         if (active.isEmpty()) {
             for (BossBar bar : playerBars.values()) {
@@ -1196,53 +1200,30 @@ public final class CountdownManager {
     }
 
     private double speedFor(double focalKm) {
-        for (double[] entry : speedTable) {
-            if (focalKm <= entry[0]) {
-                return entry[1];
-            }
+        double[][] table = new double[speedTable.size()][];
+        for (int i = 0; i < table.length; i++) {
+            table[i] = speedTable.get(i);
         }
-        return speedTable.isEmpty() ? 3.5 : speedTable.get(speedTable.size() - 1)[1];
+        return CountdownMath.speedFor(focalKm, table);
     }
 
     // --- helpers ---
 
     static long parseTime(String text, String pattern, String zone) {
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern(pattern);
-        LocalDateTime local = LocalDateTime.parse(text, fmt);
-        return local.atZone(ZoneId.of(zone)).toInstant().toEpochMilli();
+        return CountdownMath.parseTime(text, pattern, zone);
     }
 
     static double haversineKm(double lat1, double lon1, double lat2, double lon2) {
-        double r = 6371.0;
-        double dLat = Math.toRadians(lat2 - lat1);
-        double dLon = Math.toRadians(lon2 - lon1);
-        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
-                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        return 2 * r * Math.asin(Math.sqrt(a));
+        return CountdownMath.haversineKm(lat1, lon1, lat2, lon2);
     }
 
     /** Parses "10km", "10", "?", null → km. Unknown returns 10 (default crust depth). */
     public static double parseDepthKm(String raw) {
-        if (raw == null) return 10;
-        String cleaned = raw.replaceAll("[^0-9.\\-]", "");
-        if (cleaned.isEmpty()) return 10;
-        try {
-            return Double.parseDouble(cleaned);
-        } catch (NumberFormatException e) {
-            return 10;
-        }
+        return CountdownMath.parseDepthKm(raw);
     }
 
     public static double parseDoubleSafe(String raw, double fallback) {
-        if (raw == null) return fallback;
-        String cleaned = raw.replaceAll("[^0-9.\\-]", "");
-        if (cleaned.isEmpty()) return fallback;
-        try {
-            return Double.parseDouble(cleaned);
-        } catch (NumberFormatException e) {
-            return fallback;
-        }
+        return CountdownMath.parseDoubleSafe(raw, fallback);
     }
 
     private static BarColor parseBarColor(String name) {
