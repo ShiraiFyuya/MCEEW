@@ -234,6 +234,16 @@ Countdown:
   enable: true
   # 接收倒计时的权限节点；留空 "" 表示所有玩家都收（与 mceew.notify.* 同一套权限体系）
   permission-node: "mceew.countdown"
+  # 服务器时钟校正：用 HTTP Date 头估算服务器与网络的偏差，避免倒计时整体偏几秒，
+  # 失败时自动沿用上一次的偏移量（再失败就用系统时钟）。
+  clock-sync:
+    enable: true
+    # 重新校对的间隔（小时）
+    interval-hours: 6
+    # 按顺序尝试，取每轮采样的中位数；留空 = 用内置的两个默认地址
+    urls:
+      - "https://www.baidu.com"
+      - "https://api.wolfx.jp"
   # 低于该震级不提醒（震级是震源属性，不随距离衰减）
   min-magnitude: 4.0
   # 玩家位置预估烈度低于该值不提醒

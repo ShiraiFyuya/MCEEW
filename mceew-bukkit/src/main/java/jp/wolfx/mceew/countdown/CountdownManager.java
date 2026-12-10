@@ -12,6 +12,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -111,6 +113,7 @@ public final class CountdownManager {
     private boolean logUnknownIp;
     private double[] fallbackLocation; // used when IP lookup yields no coordinates (null = disabled)
     private String permissionNode = "mceew.countdown"; // 空串 = 不检查权限
+    private ClockSync clock; // 服务器时钟校正（未启用时为 null）
     private String fallbackIp; // non-null when fallback-location is configured as an IP address
 
     private Ip2RegionSearcher searcher;
@@ -373,6 +376,20 @@ public final class CountdownManager {
             onlineLocation = null;
         }
 
+        permissionNode = plugin.getConfig().getString("Countdown.permission-node", "mceew.countdown");
+
+        // 时钟校正：服务器时钟漂移会让倒计时整体偏几秒，用 HTTP Date 头粗校正
+        clock = null;
+        if (plugin.getConfig().getBoolean("Countdown.clock-sync.enable", true)) {
+            java.util.List<String> clockUrls = plugin.getConfig().getStringList("Countdown.clock-sync.urls");
+            if (clockUrls == null || clockUrls.isEmpty()) {
+                clockUrls = java.util.Arrays.asList("https://www.baidu.com", "https://api.wolfx.jp");
+            }
+            long clockInterval = Math.max(1L, plugin.getConfig().getLong("Countdown.clock-sync.interval-hours", 6L));
+            clock = new ClockSync(
+                    HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build(), logger, clockUrls);
+            clock.start(scheduler, clockInterval);
+        }
         // fallback 必须在 cityCoords 加载之后解析（查表需要坐标数据）
         fallbackIp = null;
         fallbackLocation = parseFallbackLocation(fallback);
@@ -404,10 +421,21 @@ public final class CountdownManager {
                         : "off")
                 + ", minMagnitude=" + minMagnitude
                 + ", minIntensity=" + minIntensity
-                + ", permission=" + (permissionNode == null || permissionNode.isEmpty() ? "<none>" : permissionNode));
+                + ", permission=" + (permissionNode == null || permissionNode.isEmpty() ? "<none>" : permissionNode)
+                + ", clockSync=" + (clock == null ? "off" : "on"));
+    }
+
+    /** 校正后的当前时间；未启用校准时退回系统时钟。 */
+    private long now() {
+        ClockSync current = clock;
+        return current == null ? System.currentTimeMillis() : current.now();
     }
 
     public void shutdown() {
+        if (clock != null) {
+            clock.stop();
+            clock = null;
+        }
         if (tickerHandle != null) {
             tickerHandle.cancel();
             tickerHandle = null;
@@ -495,12 +523,12 @@ public final class CountdownManager {
         }
 
         double travelSeconds = focalKm / speedFor(focalKm);
-        long etaMs = originEpoch + (long) (travelSeconds * 1000.0) - System.currentTimeMillis();
+        long etaMs = originEpoch + (long) (travelSeconds * 1000.0) - now();
         if (etaMs <= 0) {
             // 预警盲区：近震中玩家倒计时已为负，不发倒计时，但立即提示"已到达"
             logger.info("Countdown: " + player.getName() + " blind zone (ETA " + (etaMs / 1000.0)
                     + "s <= 0, " + (int) Math.round(distanceKm) + "km)");
-            ActiveCountdown cd0 = new ActiveCountdown(System.currentTimeMillis(), System.currentTimeMillis(), travelSeconds,
+            ActiveCountdown cd0 = new ActiveCountdown(now(), now(), travelSeconds,
                     distanceKm, depthKm, regionName, magnitude, feltIntensity, false);
             final double feltBlind = feltIntensity;
             scheduler.runGlobal(() -> {
@@ -516,10 +544,10 @@ public final class CountdownManager {
             return;
         }
 
-        long endEpochMs = System.currentTimeMillis() + etaMs;
+        long endEpochMs = now() + etaMs;
         // 本地烈度 >= 阈值 → 只发强震 Title，不再显示 BossBar
         final boolean titleOnly = feltIntensity >= strongThreshold;
-        ActiveCountdown cd = new ActiveCountdown(endEpochMs, System.currentTimeMillis(), travelSeconds, distanceKm, depthKm,
+        ActiveCountdown cd = new ActiveCountdown(endEpochMs, now(), travelSeconds, distanceKm, depthKm,
                 regionName, magnitude, feltIntensity, titleOnly);
         logger.info("Countdown -> " + player.getName() + ": " + (int) Math.round(distanceKm)
                 + "km, felt " + String.format("%.1f", feltIntensity)
@@ -530,7 +558,7 @@ public final class CountdownManager {
             active.put(player.getUniqueId(), cd);
             ensureTicker();
             if (titleOnly) {
-                long secs = Math.max(0, (cd.endEpochMs - System.currentTimeMillis()) / 1000);
+                long secs = Math.max(0, (cd.endEpochMs - now()) / 1000);
                 cd.lastTitleSec = secs;
                 player.sendTitle(titleFor(cd.feltIntensity), renderTemplate(subtitleFor(cd.feltIntensity), cd, secs), 0, 45, 0);
             }
@@ -1025,7 +1053,7 @@ public final class CountdownManager {
     }
 
     private void updateBossBars() {
-        long now = System.currentTimeMillis();
+        long now = now();
         Iterator<Map.Entry<UUID, ActiveCountdown>> it = active.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<UUID, ActiveCountdown> entry = it.next();
