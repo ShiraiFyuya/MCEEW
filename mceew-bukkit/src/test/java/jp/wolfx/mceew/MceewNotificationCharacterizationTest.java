@@ -120,7 +120,8 @@ class MceewNotificationCharacterizationTest {
         assertEquals(2.5F, harness.player.sounds.get(0).volume);
         assertEquals(0.75F, harness.player.sounds.get(0).pitch);
 
-        MceewCharacterizationSupport.field(harness.plugin, "cqEewBoolean", false);
+        harness.configuration.set("enable_cq", false);
+        harness.reloadRuntimeConfiguration();
         harness.clearOutput();
         harness.routeFresh("cq_eew");
         assertTrue(harness.console.isEmpty());
@@ -162,11 +163,14 @@ class MceewNotificationCharacterizationTest {
                 MceewCharacterizationSupport.harness(config);
         JsonObject jma = MceewCharacterizationSupport.fixture("jma_eqlist");
         JsonObject cenc = MceewCharacterizationSupport.fixture("cenc_eqlist");
+        cenc.getAsJsonObject("No1").addProperty("type", "automatic");
 
         harness.route(jma.toString());
         harness.route(cenc.toString());
         jma.addProperty("md5", "11111111111111111111111111111111");
+        jma.getAsJsonObject("No1").addProperty("max_lpgm", "0");
         cenc.addProperty("md5", "22222222222222222222222222222222");
+        cenc.getAsJsonObject("No1").addProperty("type", "reviewed");
         harness.route(jma.toString());
         harness.route(cenc.toString());
 

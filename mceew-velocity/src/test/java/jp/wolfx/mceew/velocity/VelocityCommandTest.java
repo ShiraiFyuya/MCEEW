@@ -1,5 +1,6 @@
 package jp.wolfx.mceew.velocity;
 
+import static jp.wolfx.mceew.testing.WolfxFixtures.fixture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import jp.wolfx.mceew.notification.NotificationSource;
+import jp.wolfx.mceew.testing.TestWebSocketSupport;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.junit.jupiter.api.Test;
@@ -64,7 +66,8 @@ class VelocityCommandTest {
         harness.command.execute(TestVelocityApi.invocation(source, "eew", "INFO"));
         assertEquals(List.of(
                 "§a[MCEEW] §3/eew info jma§a - Show Japan JMA earthquake information.",
-                "§a[MCEEW] §3/eew info cenc§a - Show China CENC earthquake information."),
+                "§a[MCEEW] §3/eew info cenc§a - Show China CENC earthquake information.",
+                "§a[MCEEW] §3/eew info tsunami|special§a - Show tsunami status or special reports (special [product])."),
                 legacy(replies));
 
         replies.clear();
@@ -78,10 +81,11 @@ class VelocityCommandTest {
                 "§a[MCEEW] §3/eew test forecast§a - Send JMA forecast EEW test.",
                 "§a[MCEEW] §3/eew test alert§a - Send JMA alert EEW test.",
                 "§a[MCEEW] §3/eew test sc§a - Send Sichuan EEW test.",
-                "§a[MCEEW] §3/eew test fj§a - Send Taiwan/Fujian EEW test.",
+                "§a[MCEEW] §3/eew test fj§a - Send Fujian EEW test.",
                 "§a[MCEEW] §3/eew test cwa§a - Send Taiwan CWA EEW test.",
                 "§a[MCEEW] §3/eew test cenc§a - Send China CENC EEW test.",
-                "§a[MCEEW] §3/eew test cq§a - Send Chongqing EEW test."),
+                "§a[MCEEW] §3/eew test cq§a - Send Chongqing EEW test.",
+                "§a[MCEEW] §3/eew test tsunami|special§a - Send a JMA bulletin test."),
                 legacy(replies));
     }
 
@@ -90,7 +94,7 @@ class VelocityCommandTest {
         CommandHarness harness = commandHarness("info", eqlistDisabledConfig());
         List<Component> replies = new ArrayList<>();
         CommandSource source = TestVelocityApi.commandSource(Set.of(), replies);
-        harness.environment.scheduler().runAll();
+        for (int i = 0; i < 3; i++) harness.environment.scheduler().runAll();
         List<String> bootstrapMessages = List.copyOf(
                 harness.connector.attempt(0).socket().textMessages());
 
@@ -113,9 +117,9 @@ class VelocityCommandTest {
 
         List<String> rendered = legacy(replies);
         assertEquals(2, rendered.size());
-        assertTrue(rendered.get(0).startsWith("§e地震情報\n"));
+        assertTrue(rendered.get(0).startsWith("§b気象庁 地震情報\n"));
         assertTrue(rendered.get(0).contains("更新震央"));
-        assertTrue(rendered.get(1).startsWith("§e中国地震台网 (正式测定)\n"));
+        assertTrue(rendered.get(1).startsWith("§b中国地震台网 地震速报（正式测定）\n"));
         assertTrue(rendered.get(1).contains("更新地区"));
         assertTrue(harness.environment.consoleMessages().isEmpty());
         assertEquals(bootstrapMessages,
@@ -134,7 +138,7 @@ class VelocityCommandTest {
         List<Component> replies = new ArrayList<>();
         CommandSource administrator = TestVelocityApi.commandSource(
                 Set.of(VelocityCommand.ADMIN_PERMISSION), replies);
-        harness.environment.scheduler().runAll();
+        for (int i = 0; i < 3; i++) harness.environment.scheduler().runAll();
         List<String> bootstrapMessages = List.copyOf(
                 harness.connector.attempt(0).socket().textMessages());
 
@@ -200,7 +204,7 @@ class VelocityCommandTest {
         assertEquals(1, player.titles().size());
         assertEquals(1, player.sounds().size());
         assertTrue(LEGACY.serialize(player.messages().get(1))
-                .startsWith("§c緊急地震速報 (警報)"));
+                .startsWith("§b【テスト】§c緊急地震速報（警報）"));
         assertEquals("§eWarning: This is an Earthquake Early Warning test.",
                 LEGACY.serialize(player.messages().get(2)));
         assertEquals(4, harness.environment.consoleMessages().size());
@@ -233,9 +237,9 @@ class VelocityCommandTest {
                 TestVelocityApi.invocation(administrator, "eew")));
         assertEquals(List.of("reload"), harness.command.suggest(
                 TestVelocityApi.invocation(administrator, "eew", "r")));
-        assertEquals(List.of("jma", "cenc"), harness.command.suggest(
+        assertEquals(List.of("jma", "cenc", "tsunami", "special"), harness.command.suggest(
                 TestVelocityApi.invocation(administrator, "eew", "info", "")));
-        assertEquals(List.of("forecast", "alert", "sc", "fj", "cwa", "cenc", "cq"),
+        assertEquals(List.of("forecast", "alert", "sc", "fj", "cwa", "cenc", "cq", "tsunami", "special"),
                 harness.command.suggest(
                         TestVelocityApi.invocation(administrator, "eew", "test", "")));
         assertEquals(List.of("cwa", "cenc", "cq"), harness.command.suggest(
@@ -402,17 +406,6 @@ class VelocityCommandTest {
             messages.add(LEGACY.serialize(component));
         }
         return messages;
-    }
-
-    private static String fixture(String name) {
-        Path root = Path.of(requiredSystemProperty("mceew.reactor.root"));
-        Path fixture = root.resolve(
-                "mceew-bukkit/src/test/resources/websocket/current-schema/" + name + ".json");
-        try {
-            return Files.readString(fixture, StandardCharsets.UTF_8);
-        } catch (IOException error) {
-            throw new IllegalStateException("Unable to read fixture: " + fixture, error);
-        }
     }
 
     private static String requiredSystemProperty(String name) {

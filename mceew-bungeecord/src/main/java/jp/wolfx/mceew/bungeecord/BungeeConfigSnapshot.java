@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import jp.wolfx.mceew.message.MinimumIntensity;
 import jp.wolfx.mceew.notification.NotificationSource;
 
 final class BungeeConfigSnapshot {
@@ -23,6 +24,8 @@ final class BungeeConfigSnapshot {
         private final boolean cwa;
         private final boolean cenc;
         private final boolean chongqing;
+        private final boolean tsunami;
+        private final boolean special;
 
         SourceGates(
                 boolean jma,
@@ -32,6 +35,13 @@ final class BungeeConfigSnapshot {
                 boolean cenc,
                 boolean chongqing
         ) {
+            this(jma, sichuan, fujian, cwa, cenc, chongqing, true, true);
+        }
+
+        SourceGates(boolean jma, boolean sichuan, boolean fujian, boolean cwa, boolean cenc,
+                boolean chongqing, boolean tsunami, boolean special) {
+            this.tsunami = tsunami;
+            this.special = special;
             this.jma = jma;
             this.sichuan = sichuan;
             this.fujian = fujian;
@@ -39,6 +49,9 @@ final class BungeeConfigSnapshot {
             this.cenc = cenc;
             this.chongqing = chongqing;
         }
+
+        boolean tsunami() { return tsunami; }
+        boolean special() { return special; }
 
         boolean jma() {
             return jma;
@@ -196,6 +209,7 @@ final class BungeeConfigSnapshot {
     private final int platformConfigVersion;
     private final boolean runtimeEnabled;
     private final SourceGates sourceGates;
+    private final MinimumIntensity minimumIntensity;
     private final String timeFormat;
     private final ChannelPolicy notificationDefaults;
     private final Map<NotificationSource, SourceSettings> notificationSources;
@@ -208,6 +222,7 @@ final class BungeeConfigSnapshot {
             int platformConfigVersion,
             boolean runtimeEnabled,
             SourceGates sourceGates,
+            MinimumIntensity minimumIntensity,
             String timeFormat,
             ChannelPolicy notificationDefaults,
             Map<NotificationSource, SourceSettings> notificationSources,
@@ -219,6 +234,7 @@ final class BungeeConfigSnapshot {
         this.platformConfigVersion = platformConfigVersion;
         this.runtimeEnabled = runtimeEnabled;
         this.sourceGates = Objects.requireNonNull(sourceGates, "sourceGates");
+        this.minimumIntensity = Objects.requireNonNull(minimumIntensity, "minimumIntensity");
         this.timeFormat = Objects.requireNonNull(timeFormat, "timeFormat");
         this.notificationDefaults = Objects.requireNonNull(
                 notificationDefaults, "notificationDefaults");
@@ -239,6 +255,10 @@ final class BungeeConfigSnapshot {
 
     SourceGates sourceGates() {
         return sourceGates;
+    }
+
+    MinimumIntensity minimumIntensity() {
+        return minimumIntensity;
     }
 
     String timeFormat() {

@@ -14,13 +14,29 @@ jobs:
       contents: read
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Set up JDK 25
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         java-version: '25'
         distribution: 'temurin'
         cache: maven
+
+    - name: Set up Apache Maven
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        MAVEN_VERSION: '3.10.2'
+        MAVEN_SHA512: '57d2db6b37e7582119137ade544557bba741b29e62109ef81539a2bdfd6d0e641fdd5d8edb014af1816d0510deac6fac8f347433b3a1aa36316ba85aa77b8119'
+      run: |
+        distribution="apache-maven-$MAVEN_VERSION"
+        archive="$distribution-bin.tar.gz"
+        curl --fail --location --silent --show-error --retry 3 \
+          "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$MAVEN_VERSION/$archive" --output "$archive"
+        echo "$MAVEN_SHA512  $archive" | sha512sum -c -
+        tar -xzf "$archive"
+        echo "$RUNNER_TEMP/$distribution/bin" >> "$GITHUB_PATH"
+        echo "MAVEN_HOME=$RUNNER_TEMP/$distribution" >> "$GITHUB_ENV"
 
     - name: Test Velocity smoke readiness sequencing
       shell: bash
@@ -32,196 +48,14 @@ jobs:
     - name: Verify Folia scheduler signatures
       run: mvn -B -Pfolia-compat test --file pom.xml
 
-    - name: Inspect the platform-neutral core Jar
+    - name: Inspect the release Jars and their bundled configurations
       shell: bash
       run: |
-        shopt -s nullglob
-        core_jars=(mceew-core/target/mceew-core-*.jar)
-        if (( ${#core_jars[@]} != 1 )); then
-          echo "Expected exactly one core reactor Jar, found ${#core_jars[@]}."
-          exit 1
-        fi
-        core_jar="${core_jars[0]}"
-        core_entries="$(jar tf "$core_jar")"
-
-        if grep -Eq '^(org/bukkit|io/papermc|dev/folia|com/velocitypowered|net/kyori/adventure|org/bstats)/' <<<"$core_entries"; then
-          echo "The core Jar contains a platform API class."
-          exit 1
-        fi
-        if grep -Eq '(^|/)(plugin|config)\.yml$|(^|/)[^/]*Test[^/]*\.class$' <<<"$core_entries"; then
-          echo "The core Jar contains platform metadata or tests."
-          exit 1
-        fi
-
-        core_class_dir="$(mktemp -d)"
-        trap 'rm -rf "$core_class_dir"' EXIT
-        unzip -q "$core_jar" '*.class' -d "$core_class_dir"
-        if grep -aERq 'org/bukkit|io/papermc|dev/folia|com/velocitypowered|net/kyori/adventure|org/bstats' "$core_class_dir"; then
-          echo "Core bytecode references a platform API."
-          exit 1
-        fi
-        while IFS= read -r class_file; do
-          major="$(od -An -tu2 -j6 -N2 --endian=big "$class_file" | tr -d ' ')"
-          if [[ "$major" != 55 ]]; then
-            echo "$class_file targets class major $major instead of 55."
-            exit 1
-          fi
-        done < <(find "$core_class_dir" -name '*.class' -type f -print)
-
-    - name: Inspect the Bukkit server Jar
-      shell: bash
-      run: |
-        shopt -s nullglob
-        plugin_jars=(mceew-bukkit/target/MCEEW-*.jar)
-        if (( ${#plugin_jars[@]} != 1 )); then
-          echo "Expected exactly one Bukkit distribution Jar, found ${#plugin_jars[@]}."
-          exit 1
-        fi
-        plugin_jar="${plugin_jars[0]}"
-        jar_entries="$(jar tf "$plugin_jar")"
-
-        if grep -Eq '^(org/bukkit|io/papermc|com/destroystokyo|dev/folia|net/minecraft|org/spigotmc|net/kyori)/' <<<"$jar_entries"; then
-          echo "The plugin Jar contains a server API or Adventure implementation."
-          exit 1
-        fi
-
-        if grep -Eq '^(com/google/gson|org/bstats)/' <<<"$jar_entries"; then
-          echo "The plugin Jar contains an unrelocated Gson or bStats class."
-          exit 1
-        fi
-        grep -Fx 'jp/wolfx/mceew/libs/gson/Gson.class' <<<"$jar_entries"
-        grep -Fx 'jp/wolfx/mceew/libs/bstats/bukkit/Metrics.class' <<<"$jar_entries"
-        test "$(grep -Fxc 'jp/wolfx/mceew/EarthquakeInfoCache.class' <<<"$jar_entries")" -eq 1
-
-        if grep -Eq '(^|/)[^/]*Test[^/]*\.class$|^config-history/|^websocket/|(^|/)mceew-core-[^/]*\.jar$' <<<"$jar_entries"; then
-          echo "The production Jar contains tests, test fixtures, or a nested core Jar."
-          exit 1
-        fi
-
-        expected_version="$(mvn -q -pl mceew-bukkit help:evaluate \
-          -Dexpression=project.version -DforceStdout)"
-        if [[ -z "$expected_version" ]]; then
-          echo "Maven returned an empty Bukkit project version."
-          exit 1
-        fi
-        unzip -p "$plugin_jar" plugin.yml | grep -Fx "version: $expected_version"
-        unzip -p "$plugin_jar" plugin.yml | grep -Fx 'main: jp.wolfx.mceew.MCEEW'
-        unzip -p "$plugin_jar" plugin.yml | grep -Fx 'folia-supported: true'
-        unzip -p "$plugin_jar" plugin.yml | grep -Fx 'api-version: 1.13'
-        unzip -p "$plugin_jar" config.yml | grep -Fx 'config-version: 9'
-
-        class_dir="$(mktemp -d)"
-        trap 'rm -rf "$class_dir"' EXIT
-        unzip -q "$plugin_jar" 'jp/wolfx/mceew/*.class' -d "$class_dir"
-        while IFS= read -r class_file; do
-          major="$(od -An -tu2 -j6 -N2 --endian=big "$class_file" | tr -d ' ')"
-          if [[ "$major" != 55 ]]; then
-            echo "$class_file targets class major $major instead of 55."
-            exit 1
-          fi
-        done < <(find "$class_dir/jp/wolfx/mceew" -name '*.class' -type f ! -path '*/libs/*' -print)
-
-    - name: Inspect the Velocity proxy Jar
-      shell: bash
-      run: |
-        shopt -s nullglob
-        velocity_jars=(mceew-velocity/target/MCEEW-Velocity-*.jar)
-        if (( ${#velocity_jars[@]} != 1 )); then
-          echo "Expected exactly one Velocity distribution Jar, found ${#velocity_jars[@]}."
-          exit 1
-        fi
-        velocity_jar="${velocity_jars[0]}"
-        jar_entries="$(jar tf "$velocity_jar")"
-
-        if grep -Eq '^(com/velocitypowered|org/bukkit|io/papermc|dev/folia|net/kyori/adventure|org/bstats)/' <<<"$jar_entries"; then
-          echo "The Velocity Jar contains a platform API or bStats class."
-          exit 1
-        fi
-        if grep -Eq '^(com/google/gson|org/yaml/snakeyaml)/' <<<"$jar_entries"; then
-          echo "The Velocity Jar contains an unrelocated library."
-          exit 1
-        fi
-        grep -Fx 'jp/wolfx/mceew/velocity/libs/gson/Gson.class' <<<"$jar_entries"
-        grep -Fx 'jp/wolfx/mceew/velocity/libs/snakeyaml/Yaml.class' <<<"$jar_entries"
-        grep -Fx 'jp/wolfx/mceew/velocity/libs/bstats/velocity/Metrics.class' <<<"$jar_entries"
-        grep -Fx 'jp/wolfx/mceew/velocity/libs/bstats/velocity/Metrics$Factory.class' <<<"$jar_entries"
-        grep -Fx 'jp/wolfx/mceew/velocity/libs/bstats/MetricsBase.class' <<<"$jar_entries"
-        if grep -Eq '^jp/wolfx/mceew/velocity/libs/bstats/bukkit/' <<<"$jar_entries"; then
-          echo "The Velocity Jar contains the Bukkit bStats adapter."
-          exit 1
-        fi
-        test "$(grep -Fxc 'jp/wolfx/mceew/websocket/WebSocketConnectionManager.class' <<<"$jar_entries")" -eq 1
-        test "$(grep -Fxc 'jp/wolfx/mceew/velocity/MCEEWVelocity.class' <<<"$jar_entries")" -eq 1
-        test "$(grep -Fxc 'jp/wolfx/mceew/velocity/VelocityCommand.class' <<<"$jar_entries")" -eq 1
-        test "$(grep -Fxc 'jp/wolfx/mceew/velocity/VelocityTargetResolver.class' <<<"$jar_entries")" -eq 1
-        test "$(grep -Fxc 'jp/wolfx/mceew/velocity/VelocityNotificationDispatcher.class' <<<"$jar_entries")" -eq 1
-
-        if grep -Eq '(^|/)[^/]*Test[^/]*\.class$|^runtime-smoke/|(^|/)mceew-core-[^/]*\.jar$' <<<"$jar_entries"; then
-          echo "The Velocity Jar contains tests, fixtures, or a nested core Jar."
-          exit 1
-        fi
-
-        expected_version="$(mvn -q -pl mceew-velocity help:evaluate \
-          -Dexpression=project.version -DforceStdout)"
-        metadata_version="$(unzip -p "$velocity_jar" velocity-plugin.json | \
-          python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')"
-        metadata_main="$(unzip -p "$velocity_jar" velocity-plugin.json | \
-          python3 -c 'import json, sys; print(json.load(sys.stdin)["main"])')"
-        test "$metadata_version" = "$expected_version"
-        test "$metadata_main" = 'jp.wolfx.mceew.velocity.MCEEWVelocity'
-        unzip -p "$velocity_jar" config.yml | grep -Fx 'platform_config_version: 1'
-        unzip -p "$velocity_jar" config.yml | grep -Fx '  enabled: true'
-        unzip -p "$velocity_jar" config.yml | grep -Fx 'notifications:'
-        unzip -p "$velocity_jar" config.yml | grep -Fx '  time_format: "yyyy年MM月dd日 HH時mm分ss秒"'
-        unzip -p "$velocity_jar" config.yml | grep -Fx '    broadcast: true'
-        unzip -p "$velocity_jar" config.yml | grep -Fx '    alert: true'
-        for key in enable_jp enable_sc enable_fj enable_cwa enable_cenceew enable_cq; do
-          unzip -p "$velocity_jar" config.yml | grep -Fx "    $key: true"
-        done
-        for source in jma_alert jma_forecast sichuan fujian cwa cenc_eew chongqing jma_eqlist cenc_eqlist; do
-          unzip -p "$velocity_jar" config.yml | grep -Fx "    $source:"
-        done
-        unzip -p "$velocity_jar" config.yml | grep -A3 -Fx '    jma_eqlist:' | \
-          grep -Fx '      broadcast: true'
-        unzip -p "$velocity_jar" config.yml | grep -A3 -Fx '    cenc_eqlist:' | \
-          grep -Fx '      broadcast: true'
-        if unzip -p "$velocity_jar" config.yml | grep -Eq \
-          '^[[:space:]]*(platform-config-version|time-format|jma-alert|jma-forecast|cenc-eew|jma-eqlist|cenc-eqlist):'; then
-          echo "The Velocity config contains a retired kebab-case identifier."
-          exit 1
-        fi
-
-        compile_api="$(mvn -q -pl mceew-velocity help:evaluate \
-          -Dexpression=velocity.api.version -DforceStdout)"
-        test "$compile_api" = '3.4.0'
-
-        class_dir="$(mktemp -d)"
-        trap 'rm -rf "$class_dir"' EXIT
-        unzip -q "$velocity_jar" 'jp/wolfx/mceew/*.class' -d "$class_dir"
-        core_jar=(mceew-core/target/mceew-core-*.jar)
-        core_entries="$(jar tf "${core_jar[0]}")"
-        while IFS= read -r class_file; do
-          entry="${class_file#"$class_dir/"}"
-          major="$(od -An -tu2 -j6 -N2 --endian=big "$class_file" | tr -d ' ')"
-          expected_major=61
-          if grep -Fxq "$entry" <<<"$core_entries"; then
-            expected_major=55
-          fi
-          if [[ "$major" != "$expected_major" ]]; then
-            echo "$class_file targets class major $major instead of $expected_major."
-            exit 1
-          fi
-        done < <(find "$class_dir/jp/wolfx/mceew" -name '*.class' -type f ! -path '*/libs/*' -print)
-
-        while IFS= read -r class_file; do
-          if grep -aEq 'com/velocitypowered/proxy/|java/lang/reflect|MinecraftPacket' \
-            "$class_file"; then
-            echo "$class_file references Velocity internals, reflection, or packet classes."
-            exit 1
-          fi
-        done < <(find "$class_dir/jp/wolfx/mceew/velocity" -name '*.class' -type f \
-          ! -path '*/libs/*' -print)
-
+        version="$(mvn -q help:evaluate -Dexpression=project.version -DforceStdout)"
+        python3 .github/scripts/check-release-jars.py "$version"
+        test "$(mvn -q -pl mceew-velocity help:evaluate -Dexpression=velocity.api.version -DforceStdout)" = '3.4.0'
+        test "$(mvn -q -pl mceew-bungeecord help:evaluate -Dexpression=bungeecord.api.version -DforceStdout)" = '1.21-R0.4'
+        velocity_jar="mceew-velocity/target/MCEEW-Velocity-$version.jar"
         command_registration="$(javap -classpath "$velocity_jar" -c -p \
           jp.wolfx.mceew.velocity.MCEEWVelocity)"
         grep -F 'jp.wolfx.mceew.velocity.libs.bstats.velocity.Metrics$Factory' \
@@ -234,154 +68,8 @@ jobs:
           exit 1
         fi
 
-    - name: Inspect the BungeeCord proxy Jar
-      shell: bash
-      run: |
-        shopt -s nullglob
-        bungee_jars=(mceew-bungeecord/target/MCEEW-BungeeCord-*.jar)
-        if (( ${#bungee_jars[@]} != 1 )); then
-          echo "Expected exactly one BungeeCord distribution Jar, found ${#bungee_jars[@]}."
-          exit 1
-        fi
-        bungee_jar="${bungee_jars[0]}"
-        jar_entries="$(jar tf "$bungee_jar")"
-
-        if grep -Eq '^(net/md_5|io/github/waterfallmc|org/bukkit|io/papermc|dev/folia|com/velocitypowered|net/kyori/adventure|org/bstats)/' <<<"$jar_entries"; then
-          echo "The BungeeCord Jar contains a platform API or unrelocated bStats class."
-          exit 1
-        fi
-        if grep -Eq '(^|/)(com/google/gson|org/yaml/snakeyaml)/' <<<"$jar_entries"; then
-          echo "The BungeeCord Jar contains an unrelocated library."
-          exit 1
-        fi
-        grep -Fx 'jp/wolfx/mceew/bungeecord/libs/gson/Gson.class' <<<"$jar_entries"
-        grep -Fx 'jp/wolfx/mceew/bungeecord/libs/snakeyaml/Yaml.class' <<<"$jar_entries"
-        grep -Fx 'jp/wolfx/mceew/bungeecord/libs/bstats/bungeecord/Metrics.class' <<<"$jar_entries"
-        grep -Fx 'jp/wolfx/mceew/bungeecord/libs/bstats/MetricsBase.class' <<<"$jar_entries"
-        if wrong_metrics_adapters="$(grep -E '^jp/wolfx/mceew/bungeecord/libs/bstats/(bukkit|velocity)/' <<<"$jar_entries")"; then
-          echo "The BungeeCord Jar contains a bStats adapter for another platform:"
-          printf '%s\n' "$wrong_metrics_adapters"
-          exit 1
-        fi
-        test "$(grep -Fxc 'jp/wolfx/mceew/websocket/WebSocketConnectionManager.class' <<<"$jar_entries")" -eq 1
-        test "$(grep -Fxc 'jp/wolfx/mceew/bungeecord/MCEEWBungeeCord.class' <<<"$jar_entries")" -eq 1
-        test "$(grep -Fxc 'jp/wolfx/mceew/bungeecord/BungeeCommand.class' <<<"$jar_entries")" -eq 1
-
-        test_class_pattern='(^|/)[^/$]*Test(\$[^/]*)?\.class$'
-        for entry in \
-          'jp/wolfx/FooTest.class' \
-          'jp/wolfx/FooTest$Helper.class'; do
-          if ! grep -Eq "$test_class_pattern" <<<"$entry"; then
-            echo "The BungeeCord test-class matcher did not reject: $entry"
-            exit 1
-          fi
-        done
-        for entry in \
-          'jp/wolfx/mceew/bungeecord/BungeeCommandService$TestOutcome.class' \
-          'jp/wolfx/FooContest.class'; do
-          if grep -Eq "$test_class_pattern" <<<"$entry"; then
-            echo "The BungeeCord test-class matcher falsely rejected: $entry"
-            exit 1
-          fi
-        done
-
-        if unexpected_test_classes="$(grep -E "$test_class_pattern" <<<"$jar_entries")"; then
-          echo "Unexpected compiled test class in BungeeCord artifact:"
-          printf '%s\n' "$unexpected_test_classes"
-          exit 1
-        fi
-        if runtime_smoke_entries="$(grep -E '^runtime-smoke/' <<<"$jar_entries")"; then
-          echo "Unexpected runtime smoke fixture in BungeeCord artifact:"
-          printf '%s\n' "$runtime_smoke_entries"
-          exit 1
-        fi
-        if nested_core_jars="$(grep -E '(^|/)mceew-core-[^/]*\.jar$' <<<"$jar_entries")"; then
-          echo "Unexpected nested core Jar in BungeeCord artifact:"
-          printf '%s\n' "$nested_core_jars"
-          exit 1
-        fi
-        if grep -Eiq '(^|/)[^/]+\.jar$|^META-INF/.*\.(SF|RSA|DSA)$' <<<"$jar_entries"; then
-          echo "The BungeeCord Jar contains a nested Jar or stale signature."
-          exit 1
-        fi
-        if [[ -n "$(zipinfo -1 "$bungee_jar" | sort | uniq -d)" ]]; then
-          echo "The BungeeCord Jar contains duplicate ZIP entries."
-          exit 1
-        fi
-
-        expected_version="$(mvn -q -pl mceew-bungeecord help:evaluate \
-          -Dexpression=project.version -DforceStdout)"
-        metadata_version="$(unzip -p "$bungee_jar" bungee.yml | \
-          awk -F': ' '$1 == "version" { print $2 }')"
-        metadata_main="$(unzip -p "$bungee_jar" bungee.yml | \
-          awk -F': ' '$1 == "main" { print $2 }')"
-        test "$metadata_version" = "$expected_version"
-        test "$metadata_main" = 'jp.wolfx.mceew.bungeecord.MCEEWBungeeCord'
-        unzip -p "$bungee_jar" config.yml | grep -Fx 'platform_config_version: 1'
-        unzip -p "$bungee_jar" config.yml | grep -Fx 'notifications:'
-        unzip -p "$bungee_jar" config.yml | grep -Fx '    broadcast: true'
-        unzip -p "$bungee_jar" config.yml | grep -Fx '    title: true'
-        for source in jma_alert jma_forecast sichuan fujian cwa cenc_eew chongqing jma_eqlist cenc_eqlist; do
-          unzip -p "$bungee_jar" config.yml | grep -Fx "    $source:"
-        done
-        if unzip -p "$bungee_jar" config.yml | grep -Eq '^[[:space:]]*(alert|sound):'; then
-          echo "The BungeeCord config exposes an unsupported alert or sound key."
-          exit 1
-        fi
-
-        compile_api="$(mvn -q -pl mceew-bungeecord help:evaluate \
-          -Dexpression=bungeecord.api.version -DforceStdout)"
-        test "$compile_api" = '1.21-R0.4-SNAPSHOT'
-
-        class_dir="$(mktemp -d)"
-        trap 'rm -rf "$class_dir"' EXIT
-        unzip -q "$bungee_jar" 'jp/wolfx/mceew/*.class' -d "$class_dir"
-        while IFS= read -r class_file; do
-          major="$(od -An -tu2 -j6 -N2 --endian=big "$class_file" | tr -d ' ')"
-          if [[ "$major" != 55 ]]; then
-            echo "$class_file targets class major $major instead of 55."
-            exit 1
-          fi
-        done < <(find "$class_dir/jp/wolfx/mceew" -name '*.class' -type f \
-          ! -path '*/libs/*' -print)
-
-        while IFS= read -r class_file; do
-          if grep -aEq 'io/github/waterfallmc/|net/md_5/bungee/protocol/|org/bukkit/|com/velocitypowered/|sun/misc/Unsafe|jdk/internal/misc/Unsafe|sun/reflect/ReflectionFactory|java/lang/reflect/|net/luckperms/|org/bstats/' \
-            "$class_file"; then
-            echo "$class_file references a prohibited platform, internal, reflection, provider, or metrics API."
-            exit 1
-          fi
-        done < <(find "$class_dir/jp/wolfx/mceew/bungeecord" -name '*.class' -type f \
-          ! -path '*/libs/*' -print)
-
-    - name: Verify public release-candidate assets
-      shell: bash
-      run: |
-        shopt -s nullglob
-        expected_version="$(mvn -q help:evaluate -Dexpression=project.version -DforceStdout)"
-        bukkit_jars=(mceew-bukkit/target/MCEEW-*.jar)
-        velocity_jars=(mceew-velocity/target/MCEEW-Velocity-*.jar)
-        bungee_jars=(mceew-bungeecord/target/MCEEW-BungeeCord-*.jar)
-        if (( ${#bukkit_jars[@]} != 1 || ${#velocity_jars[@]} != 1 || ${#bungee_jars[@]} != 1 )); then
-          echo "Expected exactly one public distribution Jar for each platform."
-          printf 'Bukkit=%d Velocity=%d BungeeCord=%d\n' \
-            "${#bukkit_jars[@]}" "${#velocity_jars[@]}" "${#bungee_jars[@]}"
-          exit 1
-        fi
-        expected_files=(
-          "mceew-bukkit/target/MCEEW-$expected_version.jar"
-          "mceew-velocity/target/MCEEW-Velocity-$expected_version.jar"
-          "mceew-bungeecord/target/MCEEW-BungeeCord-$expected_version.jar"
-        )
-        for expected_file in "${expected_files[@]}"; do
-          if [[ ! -f "$expected_file" ]]; then
-            echo "Missing expected public release candidate: $expected_file"
-            exit 1
-          fi
-        done
-
     - name: Upload public release-candidate artifacts
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: mceew-public-release-candidates
         path: |
@@ -405,7 +93,7 @@ jobs:
         cp .github/scripts/smoke-velocity.sh mceew-velocity/target/
 
     - name: Upload Velocity runtime smoke artifacts
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: velocity-phase1-runtime-smoke
         path: |
@@ -415,7 +103,7 @@ jobs:
         if-no-files-found: error
 
     - name: Upload BungeeCord runtime smoke artifact
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: bungeecord-phase1-runtime-smoke
         path: mceew-bungeecord/target/MCEEW-BungeeCord-*.jar
@@ -445,16 +133,21 @@ jobs:
             server: 'velocity-4.0.0-6.jar'
             sha256: '4540289f48c83e305fc2f2c495a84d1f4d0b7f360830251e169dd5a208740e70'
             url: 'https://fill-data.papermc.io/v1/objects/4540289f48c83e305fc2f2c495a84d1f4d0b7f360830251e169dd5a208740e70/velocity-4.0.0-6.jar'
+          - velocity: '4.3.1 build 45'
+            java: '25'
+            server: 'velocity-4.3.1-45.jar'
+            sha256: '0844bcabdcdb4f5b875906fd4c3365bc1bb76918e42bc595ed88ad195258dd75'
+            url: 'https://fill-data.papermc.io/v1/objects/0844bcabdcdb4f5b875906fd4c3365bc1bb76918e42bc595ed88ad195258dd75/velocity-4.3.1-45.jar'
     name: Velocity ${{ matrix.velocity }} / Java ${{ matrix.java }}
     steps:
     - name: Set up JDK ${{ matrix.java }}
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         java-version: ${{ matrix.java }}
         distribution: 'temurin'
 
     - name: Download MCEEW runtime smoke artifacts
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: velocity-phase1-runtime-smoke
         path: artifacts
@@ -485,9 +178,12 @@ jobs:
         cp "${plugin_jars[0]}" "$runtime/plugins/"
         cp artifacts/mceew-phase1-runtime-smoke.jar "$runtime/plugins/"
         cp '${{ matrix.server }}' "$runtime/velocity.jar"
+        unzip -p "$runtime/velocity.jar" default-velocity.toml | \
+          sed 's/^bind = .*/bind = "127.0.0.1:0"/' > "$runtime/velocity.toml"
+        grep -Fx 'bind = "127.0.0.1:0"' "$runtime/velocity.toml"
         mkdir -p "$runtime/plugins/mceew"
-        cat > "$runtime/plugins/mceew/config.yml" <<'EOF'
-        platform_config_version: 1
+        unzip -p "${plugin_jars[0]}" config.yml | grep -Ex 'platform_config_version: [1-9][0-9]*' > "$runtime/expected-config.yml"
+        cat >> "$runtime/expected-config.yml" <<'EOF'
         global:
           enabled: false
         targets:
@@ -497,6 +193,7 @@ jobs:
         groups: {}
         servers: {}
         EOF
+        cp "$runtime/expected-config.yml" "$runtime/plugins/mceew/config.yml"
         mkdir -p "$runtime/plugins/bStats"
         cat > "$runtime/plugins/bStats/config.txt" <<'EOF'
         enabled=false
@@ -510,16 +207,17 @@ jobs:
         set -o pipefail
         bash "$GITHUB_WORKSPACE/artifacts/smoke-velocity.sh" velocity.jar runtime.log
 
+        grep -F 'Listening on /127.0.0.1:' runtime.log
         grep -F 'Loaded plugin mceew ' runtime.log
         grep -F 'MCEEW Velocity ' runtime.log | grep -F 'platform shell initialized.'
         grep -F 'MCEEW Velocity operational runtime is disabled by configuration.' runtime.log
         test "$(grep -Fc '[MCEEW] Plugin version: v' runtime.log)" -ge 2
+        test "$(grep -Fc '[MCEEW] Operational runtime is unavailable.' runtime.log)" -eq 2
         grep -F '[MCEEW] Configuration reloaded successfully.' runtime.log
         grep -F 'MCEEW Velocity scheduler smoke task executed.' runtime.log
         grep -F 'MCEEW Velocity platform shell shut down.' runtime.log
         grep -F 'MCEEW Velocity scheduler smoke probe shut down.' runtime.log
-        test -f plugins/mceew/config.yml
-        grep -Fx 'platform_config_version: 1' plugins/mceew/config.yml
+        cmp expected-config.yml plugins/mceew/config.yml
         grep -Fx '  enabled: false' plugins/mceew/config.yml
         if grep -Fq 'Connected to WebSocket API.' runtime.log; then
           echo "Velocity runtime smoke unexpectedly opened the Wolfx WebSocket."
@@ -537,16 +235,16 @@ jobs:
       contents: read
     name: BungeeCord / Waterfall pinned runtime smoke
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Set up JDK 17
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         java-version: '17'
         distribution: 'temurin'
 
     - name: Download MCEEW BungeeCord artifact
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: bungeecord-phase1-runtime-smoke
         path: artifacts
@@ -565,11 +263,16 @@ jobs:
         echo '81eafeb17629f3c056912b5ecb4c9a89b8d8a399ebfeaf2d1a17ae4e07fc34c4  BungeeCord-2086.jar' | sha256sum --check
 
         curl --fail --location --silent --show-error \
+          'https://ci.md-5.net/job/BungeeCord/2111/artifact/bootstrap/target/BungeeCord.jar' \
+          --output BungeeCord-2111.jar
+        echo '1d9dbc31b57b22a37553f160ac1b61762717e9e4a6a1341f3dd27a1f6f2671fd  BungeeCord-2111.jar' | sha256sum --check
+
+        curl --fail --location --silent --show-error \
           'https://fill-data.papermc.io/v1/objects/5eda8bfd0691e5088701f87020c68964299586df0faba289a634122d282d598c/waterfall-1.21-615.jar' \
           --output Waterfall-1.21-615.jar
         echo '5eda8bfd0691e5088701f87020c68964299586df0faba289a634122d282d598c  Waterfall-1.21-615.jar' | sha256sum --check
 
-    - name: Smoke-load one artifact sequentially on all pinned proxies
+    - name: Smoke-load the pinned Java 17 proxies
       shell: bash
       run: |
         shopt -s nullglob
@@ -582,6 +285,18 @@ jobs:
         .github/scripts/smoke-bungeecord.sh \
           "$plugin_jar" BungeeCord-1999.jar 'BungeeCord build 1999 / Java 17'
         .github/scripts/smoke-bungeecord.sh \
-          "$plugin_jar" BungeeCord-2086.jar 'BungeeCord build 2086 / Java 17'
+          "$plugin_jar" BungeeCord-2086.jar 'BungeeCord build 2086 / Java 17' --invalid-metrics-config
         .github/scripts/smoke-bungeecord.sh \
           "$plugin_jar" Waterfall-1.21-615.jar 'Waterfall build 615 / Java 17'
+
+    - name: Set up JDK 25
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: '25'
+        distribution: 'temurin'
+
+    - name: Smoke-load the current BungeeCord build
+      shell: bash
+      run: |
+        .github/scripts/smoke-bungeecord.sh \
+          artifacts/MCEEW-BungeeCord-*.jar BungeeCord-2111.jar 'BungeeCord build 2111 / Java 25'

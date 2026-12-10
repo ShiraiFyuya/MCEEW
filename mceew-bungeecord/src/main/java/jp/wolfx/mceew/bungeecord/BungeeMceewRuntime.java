@@ -130,10 +130,18 @@ final class BungeeMceewRuntime implements AutoCloseable {
                 gates.chongqing(), config.timeFormat());
         configGeneration = new AtomicReference<>(new ConfigGeneration(
                 processingPolicy(config), config, initialOrchestrator));
+        messageProcessor.monitorTsunamiDeadlines(delayScheduler, result -> {
+            ConfigGeneration current = configGeneration.get();
+            if (current != null && current.notificationOrchestrator != null
+                    && current.processingPolicy.bulletinEnabled(NotificationSource.JMA_TSUNAMI)) {
+                current.notificationOrchestrator.accept(result);
+            }
+        });
         webSocketManager = new WebSocketConnectionManager(
                 connector,
                 delayScheduler,
                 this::processMessage,
+                messageProcessor::connectionChanged,
                 this.logger,
                 RECONNECT_DELAY_SECONDS,
                 TimeUnit.SECONDS);
@@ -143,8 +151,8 @@ final class BungeeMceewRuntime implements AutoCloseable {
         processApplicationMessage(message);
     }
 
-    // TEST SEAM: observes the complete policy generation used by one application message.
-    BungeeMessageProcessor.ProcessingResult processApplicationMessage(String message) {
+    // A report must finish updating the shared tracker before a reload changes its policy.
+    synchronized BungeeMessageProcessor.ProcessingResult processApplicationMessage(String message) {
         ConfigGeneration generation = configGeneration.get();
         if (generation == null) {
             throw new IllegalStateException("Operational runtime has no active config generation");
@@ -177,7 +185,7 @@ final class BungeeMceewRuntime implements AutoCloseable {
                 processingPolicy(config), config, preparedOrchestrator));
     }
 
-    void commitConfiguration(PreparedConfiguration prepared) {
+    synchronized void commitConfiguration(PreparedConfiguration prepared) {
         Objects.requireNonNull(prepared, "prepared");
         ConfigGeneration replacement = prepared.consume();
         ConfigGeneration previous = configGeneration.getAndSet(replacement);
@@ -191,6 +199,17 @@ final class BungeeMceewRuntime implements AutoCloseable {
                         error);
             }
         }
+        BungeeMessageProcessor.ProcessingResult result =
+                messageProcessor.configureTsunamiNotifications(replacement.processingPolicy);
+        if (!result.bulletins().isEmpty() && replacement.notificationOrchestrator != null) {
+            replacement.notificationOrchestrator.accept(result);
+        }
+    }
+
+    String bulletinInformation(NotificationSource source, String product) {
+        ConfigGeneration current = configGeneration.get();
+        if (current == null) return INFORMATION_NOT_AVAILABLE;
+        return messageProcessor.bulletinInformation(source, current.config.timeFormat(), product);
     }
 
     String latestJmaEarthquakeInformation() {
@@ -214,10 +233,10 @@ final class BungeeMceewRuntime implements AutoCloseable {
         String template = LegacyTextFormatter.legacyColors(settings.message());
         return source == NotificationSource.JMA_EARTHQUAKE_LIST
                 ? messageProcessor.latestJmaEarthquakeList()
-                        .map(presentation -> presentation.render(template))
+                        .map(presentation -> presentation.render(template, generation.config.timeFormat()))
                         .orElse(INFORMATION_NOT_AVAILABLE)
                 : messageProcessor.latestCencEarthquakeList()
-                        .map(presentation -> presentation.render(template))
+                        .map(presentation -> presentation.render(template, generation.config.timeFormat()))
                         .orElse(INFORMATION_NOT_AVAILABLE);
     }
 
@@ -266,6 +285,7 @@ final class BungeeMceewRuntime implements AutoCloseable {
             }
         } finally {
             webSocketManager.stop();
+            messageProcessor.stopTsunamiDeadlines();
         }
     }
 
@@ -294,7 +314,7 @@ final class BungeeMceewRuntime implements AutoCloseable {
         BungeeConfigSnapshot.SourceGates gates = config.sourceGates();
         return new BungeeMessageProcessor.ProcessingPolicy(
                 gates.jma(), gates.sichuan(), gates.fujian(), gates.cwa(), gates.cenc(),
-                gates.chongqing(), config.timeFormat());
+                gates.chongqing(), config.timeFormat(), config.minimumIntensity(), gates.tsunami(), gates.special());
     }
 
     private static final class ConfigGeneration implements AutoCloseable {

@@ -134,10 +134,18 @@ final class VelocityMceewRuntime implements AutoCloseable {
         configGeneration = new AtomicReference<>(new ConfigGeneration(
                 processingPolicy(config), config.notificationConfigOrNull(), initialOrchestrator));
         coreLogger = new VelocityJulLogger(Objects.requireNonNull(logger, "logger"));
+        messageProcessor.monitorTsunamiDeadlines(delayScheduler, result -> {
+            ConfigGeneration current = configGeneration.get();
+            if (current != null && current.notificationOrchestrator != null
+                    && current.processingPolicy.bulletinEnabled(NotificationSource.JMA_TSUNAMI)) {
+                current.notificationOrchestrator.accept(result);
+            }
+        });
         webSocketManager = new WebSocketConnectionManager(
                 connector,
                 delayScheduler,
                 this::processMessage,
+                messageProcessor::connectionChanged,
                 coreLogger.logger(),
                 RECONNECT_DELAY_SECONDS,
                 TimeUnit.SECONDS);
@@ -147,8 +155,8 @@ final class VelocityMceewRuntime implements AutoCloseable {
         processApplicationMessage(message);
     }
 
-    // TEST SEAM: observes the complete policy generation used by one application message.
-    VelocityMessageProcessor.ProcessingResult processApplicationMessage(String message) {
+    // A report must finish updating the shared tracker before a reload changes its policy.
+    synchronized VelocityMessageProcessor.ProcessingResult processApplicationMessage(String message) {
         ConfigGeneration generation = configGeneration.get();
         if (generation == null) {
             throw new IllegalStateException("Operational runtime has no active config generation");
@@ -174,13 +182,24 @@ final class VelocityMceewRuntime implements AutoCloseable {
                 processingPolicy(config), config.notificationConfigOrNull(), preparedOrchestrator));
     }
 
-    void commitConfiguration(PreparedConfiguration prepared) {
+    synchronized void commitConfiguration(PreparedConfiguration prepared) {
         Objects.requireNonNull(prepared, "prepared");
         ConfigGeneration replacement = prepared.consume();
         ConfigGeneration previous = configGeneration.getAndSet(replacement);
         if (previous != null) {
             previous.close();
         }
+        VelocityMessageProcessor.ProcessingResult result =
+                messageProcessor.configureTsunamiNotifications(replacement.processingPolicy);
+        if (!result.bulletins().isEmpty() && replacement.notificationOrchestrator != null) {
+            replacement.notificationOrchestrator.accept(result);
+        }
+    }
+
+    String bulletinInformation(NotificationSource source, String product) {
+        ConfigGeneration current = configGeneration.get();
+        if (current == null || current.notificationConfig == null) return INFORMATION_NOT_AVAILABLE;
+        return messageProcessor.bulletinInformation(source, current.notificationConfig.timeFormat(), product);
     }
 
     String latestJmaEarthquakeInformation() {
@@ -202,10 +221,10 @@ final class VelocityMceewRuntime implements AutoCloseable {
         String template = generation.notificationConfig.source(source).earthquakeListTemplate();
         return jma
                 ? messageProcessor.latestJmaEarthquakeList()
-                        .map(presentation -> presentation.render(template))
+                        .map(presentation -> presentation.render(template, generation.notificationConfig.timeFormat()))
                         .orElse(INFORMATION_NOT_AVAILABLE)
                 : messageProcessor.latestCencEarthquakeList()
-                        .map(presentation -> presentation.render(template))
+                        .map(presentation -> presentation.render(template, generation.notificationConfig.timeFormat()))
                         .orElse(INFORMATION_NOT_AVAILABLE);
     }
 
@@ -215,8 +234,7 @@ final class VelocityMceewRuntime implements AutoCloseable {
                 || !isActive()) {
             return false;
         }
-        generation.notificationOrchestrator.dispatchTest(sourceKey);
-        return true;
+        return generation.notificationOrchestrator.dispatchTest(sourceKey);
     }
 
     void start() {
@@ -250,6 +268,7 @@ final class VelocityMceewRuntime implements AutoCloseable {
         } finally {
             try {
                 webSocketManager.stop();
+                messageProcessor.stopTsunamiDeadlines();
             } finally {
                 coreLogger.close();
             }
@@ -283,7 +302,8 @@ final class VelocityMceewRuntime implements AutoCloseable {
                 config.cwaEnabled(), config.cencEnabled(), config.chongqingEnabled(),
                 notificationConfig == null
                         ? "yyyy/MM/dd HH:mm:ss"
-                        : notificationConfig.timeFormat());
+                        : notificationConfig.timeFormat(), config.minimumIntensity(),
+                config.tsunamiEnabled(), config.specialEnabled());
     }
 
     private static final class ConfigGeneration implements AutoCloseable {

@@ -13,6 +13,7 @@ import java.util.UUID;
 import java.util.logging.Logger;
 import jp.wolfx.mceew.notification.NotificationIntentFactory;
 import jp.wolfx.mceew.notification.NotificationProfile;
+import jp.wolfx.mceew.message.MinimumIntensity;
 import jp.wolfx.mceew.notification.NotificationSource;
 
 final class BungeeNotificationTestSupport {
@@ -39,7 +40,7 @@ final class BungeeNotificationTestSupport {
 
             @Override
             public jp.wolfx.mceew.notification.NotificationIntent build(
-                    BungeeChannelPolicy channels
+                    BungeeConfigSnapshot.ChannelPolicy channels
             ) {
                 if (BungeeNotificationSources.isEarthquakeList(source)) {
                     return NotificationIntentFactory.earthquakeList(
@@ -151,6 +152,7 @@ final class BungeeNotificationTestSupport {
                     true,
                     new BungeeConfigSnapshot.SourceGates(
                             true, true, true, true, true, true),
+                    MinimumIntensity.NONE,
                     "yyyy/MM/dd HH:mm:ss",
                     defaults,
                     settings,

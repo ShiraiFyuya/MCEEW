@@ -20,6 +20,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import jp.wolfx.mceew.format.LegacyTextFormatter;
+import jp.wolfx.mceew.format.PreviousMessageDefaults;
+import jp.wolfx.mceew.message.MinimumIntensity;
 import jp.wolfx.mceew.notification.NotificationProfile;
 import jp.wolfx.mceew.notification.NotificationSource;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -139,6 +141,12 @@ final class VelocityConfigLoader {
         VelocityTargetConfig targetConfig = parseTargets(root);
         VelocityNotificationConfig notificationConfig = parseNotifications(
                 root, bundled, targetConfig);
+        MinimumIntensity minimumIntensity;
+        try {
+            minimumIntensity = MinimumIntensity.fromConfig(root.get(MinimumIntensity.CONFIG_KEY));
+        } catch (IllegalArgumentException error) {
+            throw new VelocityConfigException(error.getMessage(), error);
+        }
         return new VelocityConfigSnapshot(
                 version,
                 runtimeEnabled,
@@ -148,7 +156,9 @@ final class VelocityConfigLoader {
                 cwaEnabled,
                 cencEnabled,
                 chongqingEnabled,
-                notificationConfig);
+                optionalBoolean(sources, "enable_jma_tsunami", true, "global.sources.enable_jma_tsunami"),
+                optionalBoolean(sources, "enable_jma_special_eq", true, "global.sources.enable_jma_special_eq"),
+                notificationConfig, minimumIntensity);
     }
 
     private static Map<?, ?> loadMapping(Reader reader, String description)
@@ -511,6 +521,7 @@ final class VelocityConfigLoader {
             String path
     ) throws VelocityConfigException {
         Object value = user.containsKey(key) ? user.get(key) : fallback.get(key);
+        if (PreviousMessageDefaults.matches("velocity." + path, value)) value = fallback.get(key);
         if (!(value instanceof String)) {
             throw new VelocityConfigException(path + " must be a string");
         }

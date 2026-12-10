@@ -1,93 +1,112 @@
 package jp.wolfx.mceew.message;
 
-/**
- * Immutable values parsed from a JMA real-time EEW message.
- */
-public final class JmaEewEvent implements RealtimeEewEvent {
-    private final String flag;
-    private final String reportTime;
-    private final String originTime;
-    private final String reportNumber;
-    private final String latitude;
-    private final String longitude;
-    private final String region;
-    private final String magnitude;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
+import jp.wolfx.mceew.notification.NotificationSource;
+
+/** JMA forecast and warning products share an EventID. isWarn controls delivery. */
+public final class JmaEewEvent extends RealtimeEewEvent {
+    private final boolean warning;
+    private final String codeType;
+    private final String warningAreas;
+    private final String forecastAreas;
+    private final String allWarningAreas;
+    private final String allForecastAreas;
+    private final String intensityChange;
     private final String depth;
-    private final String maximumIntensity;
     private final boolean training;
     private final boolean assumption;
     private final boolean finalReport;
-    private final boolean cancelled;
 
-    JmaEewEvent(
-            String flag,
-            String reportTime,
-            String originTime,
-            String reportNumber,
-            String latitude,
-            String longitude,
-            String region,
-            String magnitude,
-            String depth,
-            String maximumIntensity,
-            boolean training,
-            boolean assumption,
-            boolean finalReport,
-            boolean cancelled
-    ) {
-        this.flag = flag;
-        this.reportTime = reportTime;
-        this.originTime = originTime;
-        this.reportNumber = reportNumber;
-        this.latitude = latitude;
-        this.longitude = longitude;
-        this.region = region;
-        this.magnitude = magnitude;
-        this.depth = depth;
-        this.maximumIntensity = maximumIntensity;
-        this.training = training;
-        this.assumption = assumption;
-        this.finalReport = finalReport;
-        this.cancelled = cancelled;
+    JmaEewEvent(JsonObject data) {
+        super(data);
+        if (data.has("isWarn") && !data.get("isWarn").isJsonNull()) {
+            warning = WolfxFields.flag(data, "isWarn", false);
+        } else {
+            String title = WolfxFields.text(data, "Title");
+            if (!title.contains("警報") && !title.contains("予報")) {
+                throw new IllegalArgumentException("JMA report has no warning classification");
+            }
+            warning = title.contains("警報");
+        }
+        codeType = WolfxFields.text(data, "CodeType");
+        Set<String> warnings = new LinkedHashSet<>();
+        Set<String> forecasts = new LinkedHashSet<>();
+        if (!isCancelled()) collectAreas(data.get("WarnArea"), warnings, forecasts);
+        allWarningAreas = String.join("、", warnings);
+        allForecastAreas = String.join("、", forecasts);
+        warningAreas = summarize(warnings);
+        forecastAreas = summarize(forecasts);
+        JsonElement change = data.get("MaxIntChange");
+        String description = !isCancelled() && change != null && change.isJsonObject()
+                ? WolfxFields.optionalString(change.getAsJsonObject(), "String") : "";
+        intensityChange = description.startsWith("不明") || "ほとんど変化なし".equals(description) || "変化なし".equals(description)
+                ? "" : description;
+        depth = isCancelled() ? "" : WolfxFields.decimal(data, "Depth");
+        training = WolfxFields.flag(data, "isTraining", false);
+        assumption = WolfxFields.flag(data, "isAssumption", false);
+        finalReport = WolfxFields.flag(data, "isFinal", false);
+    }
+
+    private static void collectAreas(JsonElement areas, Set<String> warnings, Set<String> forecasts) {
+        if (areas == null || !areas.isJsonArray()) return;
+        for (JsonElement element : areas.getAsJsonArray()) {
+            if (!element.isJsonObject()) continue;
+            JsonObject area = element.getAsJsonObject();
+            String region = WolfxFields.optionalString(area, "Chiiki");
+            if (WolfxFields.isUnknown(region)) continue;
+            String type = WolfxFields.optionalString(area, "Type");
+            if ("警報".equals(type)) warnings.add(region);
+            if ("予報".equals(type)) forecasts.add(region);
+        }
+    }
+
+    private static String summarize(Set<String> names) {
+        int limit = 8;
+        String summary = names.stream().limit(limit).collect(Collectors.joining("、"));
+        return names.size() <= limit ? summary : summary + " ほか" + (names.size() - limit) + "地域";
+    }
+
+    @Override
+    public NotificationSource notificationSource() {
+        return warning ? NotificationSource.JMA_ALERT : NotificationSource.JMA_FORECAST;
     }
 
     public String getFlag() {
-        return flag;
+        return warning ? "警報" : "予報";
+    }
+
+    public String getCodeType() {
+        return codeType;
+    }
+
+    public String getAllWarningAreas() { return allWarningAreas; }
+
+    public String getAllForecastAreas() { return allForecastAreas; }
+
+    public String getWarningAreas() {
+        return warningAreas;
+    }
+
+    public String getForecastAreas() {
+        return forecastAreas;
+    }
+
+    public String getIntensityChange() {
+        return intensityChange;
     }
 
     @Override
-    public String getReportTime() {
-        return reportTime;
+    public boolean hasEstimate() {
+        return super.hasEstimate() || !WolfxFields.isUnknown(predictedIntensity)
+                || !warningAreas.isEmpty() || !forecastAreas.isEmpty();
     }
 
-    @Override
-    public String getOriginTime() {
-        return originTime;
-    }
-
-    @Override
-    public String getReportNumber() {
-        return reportNumber;
-    }
-
-    @Override
-    public String getLatitude() {
-        return latitude;
-    }
-
-    @Override
-    public String getLongitude() {
-        return longitude;
-    }
-
-    @Override
-    public String getRegion() {
-        return region;
-    }
-
-    @Override
-    public String getMagnitude() {
-        return magnitude;
+    public boolean isLevelMethod() {
+        return "最大予測震度のみの緊急地震速報".equals(codeType);
     }
 
     public String getDepth() {
@@ -95,7 +114,7 @@ public final class JmaEewEvent implements RealtimeEewEvent {
     }
 
     public String getMaximumIntensity() {
-        return maximumIntensity;
+        return predictedIntensity;
     }
 
     public boolean isTraining() {
@@ -106,11 +125,8 @@ public final class JmaEewEvent implements RealtimeEewEvent {
         return assumption;
     }
 
+    @Override
     public boolean isFinalReport() {
         return finalReport;
-    }
-
-    public boolean isCancelled() {
-        return cancelled;
     }
 }

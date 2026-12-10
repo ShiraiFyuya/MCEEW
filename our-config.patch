@@ -1,0 +1,330 @@
+diff --git a/mceew-bukkit/src/main/resources/config.yml b/mceew-bukkit/src/main/resources/config.yml
+index 96f532e..5ec92c4 100644
+--- a/mceew-bukkit/src/main/resources/config.yml
++++ b/mceew-bukkit/src/main/resources/config.yml
+@@ -1,5 +1,5 @@
+ #
+-#  MCEEW configuration
++#  MCEEW 配置文件
+ #
+ #  API Source: https://api.wolfx.jp
+ #  GitHub: https://github.com/TenkyuChimata/MCEEW
+@@ -8,139 +8,271 @@
+ # ####
+ 
+ ########################
+-# %flag% 予報 or 警報 | 正式测定 or 自动测定
+-# %report_time% EEW report time
+-# %origin_time% Earthquake occurrence time
+-# %num% Report number
+-# %lat% Epicenter latitude
+-# %lon% Epicenter longitude
+-# %region% Epicenter location name
+-# %mag% Earthquake magnitude
+-# %depth% Earthquake depth
+-# %shindo% Earthquake intensity
+-# %type% 仮定震源 or 最終報 or 訓練 or 仮定震源 (最終報) or 訓練 (最終報) or 取消
+-# %info% Tsunami information
+-# \n New line
++# %flag% 予報 或 警報 | 正式测定 或 自动测定 | 取消 等
++# %report_time% 预警发布时间
++# %origin_time% 发震时间
++# %num% 报号
++# %lat% 震中纬度
++# %lon% 震中经度
++# %region% 震中地名
++# %mag% 震级
++# %depth% 震源深度
++# %shindo% 地震烈度/震度
++# %type% 仮定震源 或 最終報 或 訓練 或 取消
++# %info% 海啸信息
++# \n 换行
+ ########################
+ 
+-# Enable Japan JMA EEW broadcast
++# 启用日本 JMA 紧急地震速报广播
+ enable_jp: true
+ 
+-# Enable Sichuan EEW broadcast
++# 启用四川地震预警广播
+ enable_sc: true
+ 
+-# Enable Fujian/Taiwan EEW broadcast
++# 启用福建/台湾地震预警广播
+ enable_fj: true
+ 
+-# Enable Taiwan CWA EEW broadcast
++# 启用台湾 CWA 地震预警广播
+ enable_cwa: true
+ 
+-# Enable CENC EEW broadcast
++# 启用中国 CENC 地震预警广播
+ enable_cenceew: true
+ 
+-# Enable Chongqing EEW broadcast
++# 启用重庆地震预警广播
+ enable_cq: true
+ 
+-# Date-time format
++# 时间格式
+ time_format: "yyyy年MM月dd日 HH時mm分ss秒"
+ 
+ Action:
+-  # Broadcast messages to chat
++  # 广播到聊天栏
+   broadcast: true
+-  # Broadcast messages to title
++  # 广播到标题(Title)
+   title: true
+-  # Play alert sound
++  # 播放警报音
+   alert: true
+-  # Enable Japan JMA report broadcast
++  # 启用日本 JMA 地震信息广播
+   jma: true
+-  # Enable China CENC report broadcast
++  # 启用中国 CENC 地震信息广播
+   cenc: true
+ 
+ Message:
+-  # Japan JMA EEW alert report
++  # 日本 JMA 紧急地震速报 - 警报
+   Alert:
+-    # Set the chat message format
++    # 设置聊天消息格式
+     broadcast: "&c緊急地震速報 (%flag%) | 第%num%報 %type%\n &e%origin_time% &f発生\n &f震央: &e%region% (北緯: &e%lat%度 東経: &e%lon%度)\n &fマグニチュード: &e%mag%\n &f深さ: &e%depth%\n &f最大震度: &r%shindo%\n &f更新時間: &e%report_time%"
+-    # Set the title message format
++    # 设置标题(Title)格式
+     title: "&c緊急地震速報 (%flag%)"
+-    # Set the subtitle message format
++    # 设置副标题(Subtitle)格式
+     subtitle: "&e%region%で震度%shindo%&eの地震"
+-  # Japan JMA EEW forecast report
++  # 日本 JMA 紧急地震速报 - 予报
+   Forecast:
+     broadcast: "&e緊急地震速報 (%flag%) | 第%num%報 %type%\n &e%origin_time% &f発生\n &f震央: &e%region% (北緯: &e%lat%度 東経: &e%lon%度)\n &fマグニチュード: &e%mag%\n &f深さ: &e%depth%\n &f最大震度: &r%shindo%\n &f更新時間: &e%report_time%"
+     title: "&e緊急地震速報 (%flag%)"
+     subtitle: "&e%region%で震度%shindo%&eの地震"
+-  # Japan JMA earthquake report
++  # 日本 JMA 地震信息报告
+   Jma:
+     broadcast: "&e地震情報\n &e%origin_time% &f発生\n &f震央: &e%region% (北緯: &e%lat%度 東経: &e%lon%度)\n &fマグニチュード: &e%mag%\n &f深さ: &e%depth%\n &f最大震度: &r%shindo%\n &f津波情報: &e%info%"
+-  # China CENC report
++  # 中国 CENC 地震信息报告
+   Cenc:
+     broadcast: "&e中国地震台网 (%flag%)\n &e%origin_time% &f发生\n &f震中: &e%region% (北纬: &e%lat%度 东经: &e%lon%度)\n &f震级: &e%mag%\n &f深度: &e%depth%\n &f最大烈度: &r%shindo%"
+-  # Sichuan EEW message
++  # 四川地震预警消息
+   Sichuan:
+     broadcast: "&c四川地震预警 | 第%num%报\n &e%origin_time% &f发生\n &f震中: &e%region% (北纬: &e%lat%度 东经: &e%lon%度)\n &f震级: &e%mag%\n &f深度: &e%depth%\n &f最大烈度: &r%shindo%\n &f更新时间: &e%report_time%"
+     title: "&c四川地震预警"
+     subtitle: "&e%region%发生烈度%shindo%&e的地震"
+-  # Fujian/Taiwan EEW message
++  # 福建/台湾地震预警消息
+   Fjea:
+     broadcast: "&c福建地震預警 | 第%num%報 %type%\n &e%origin_time% &f發生\n &f震央: &e%region% (北緯: &e%lat%度 東經: &e%lon%度)\n &f規模: &e%mag%\n &f更新時間: &e%report_time%"
+     title: "&c福建地震預警"
+     subtitle: "&e%region%发生震级%mag%地震"
+-  # Taiwan CWA EEW message
++  # 台湾 CWA 地震预警消息
+   Cwa:
+     broadcast: "&c台灣地震預警 | 第%num%報\n &e%origin_time% &f發生\n &f震央: &e%region% (北緯: &e%lat%度 東經: &e%lon%度)\n &f規模: &e%mag%\n &f深度: &e%depth%\n &f最大震度: &r%shindo%\n &f更新時間: &e%report_time%"
+     title: "&c台灣地震預警"
+     subtitle: "&e%region%发生芮氏規模%mag%地震"
+-  # China CENC EEW message
++  # 中国 CENC 地震预警消息
+   CencEEW:
+     broadcast: "&c中国地震台网地震预警 | 第%num%报\n &e%origin_time% &f发生\n &f震中: &e%region% (北纬: &e%lat%度 东经: &e%lon%度)\n &f震级: &e%mag%\n &f深度: &e%depth%\n &f最大烈度: &r%shindo%\n &f更新时间: &e%report_time%"
+     title: "&c中国地震台网地震预警"
+     subtitle: "&e%region%发生震级%mag%地震"
+-  # Chongqing EEW message
++  # 重庆地震预警消息
+   Chongqing:
+     broadcast: "&c重庆地震预警 | 第%num%报\n &e%origin_time% &f发生\n &f震中: &e%region% (北纬: &e%lat%度 东经: &e%lon%度)\n &f震级: &e%mag%\n &f深度: &e%depth%\n &f最大烈度: &r%shindo%\n &f更新时间: &e%report_time%"
+     title: "&c重庆地震预警"
+     subtitle: "&e%region%发生震级%mag%地震"
+ 
+ Sound:
+-  # Japan JMA EEW alert sound
++  # 日本 JMA 紧急地震速报 - 警报音
+   Alert:
+-    # Set the alert sound type
++    # 设置警报音类型
+     type: "block.note_block.pling"
+-    # Set the alert sound volume
++    # 设置警报音量
+     volume: 1000.0
+-    # Set the alert sound pitch
++    # 设置警报音高
+     pitch: 1.0
+-  # Japan JMA EEW forecast sound
++  # 日本 JMA 紧急地震速报 - 予报音
+   Forecast:
+     type: "block.note_block.pling"
+     volume: 1000.0
+     pitch: 1.0
+-  # Sichuan EEW sound
++  # 四川地震预警音
+   Sichuan:
+     type: "block.note_block.pling"
+     volume: 1000.0
+     pitch: 1.0
+-  # Fujian/Taiwan EEW sound
++  # 福建/台湾地震预警音
+   Fjea:
+     type: "block.note_block.pling"
+     volume: 1000.0
+     pitch: 1.0
+-  # Taiwan CWA EEW sound
++  # 台湾 CWA 地震预警音
+   Cwa:
+     type: "block.note_block.pling"
+     volume: 1000.0
+     pitch: 1.0
+-  # China CENC EEW sound
++  # 中国 CENC 地震预警音
+   CencEEW:
+     type: "block.note_block.pling"
+     volume: 1000.0
+     pitch: 1.0
+-  # Chongqing EEW sound
++  # 重庆地震预警音
+   Chongqing:
+     type: "block.note_block.pling"
+     volume: 1000.0
+     pitch: 1.0
+ 
++# ============ 地震预警倒计时（Fork 新增）============
++# 根据玩家 IP 定位（ip2region.xdb + 内置城市坐标表），
++# 计算 S 波到达时间并给玩家显示 BossBar 倒计时。
++# 说明：
++#   - ip2region.xdb 需放到插件目录（默认 plugins/MCEEW/ip2region.xdb）
++#   - 过远 / 震级不足 的预警不会触发倒计时
++#   - 烈度按"玩家位置"用衰减公式估算（不是震中的最大烈度）
++#   - 日本/四川/福建/台湾/中国/重庆 的 EEW 均支持
++Countdown:
++  # 总开关（默认开: 新装即生效, 不需要额外开启）
++  enable: true
++  # 低于该震级不提醒（震级是震源属性，不随距离衰减）
++  min-magnitude: 4.0
++  # 玩家位置预估烈度低于该值不提醒
++  min-intensity: 1.0
++  # 玩家距震中超过该距离(km)不提醒（基础值）
++  max-distance-km: 500
++  # 最大提醒距离随震级自动放宽（取 基础值 与 本表 的较大者）
++  # 例: M7.0 → 1500km，M8.0 → 2500km，M10 → 6000km
++  # 注意: 烈度过滤仍按玩家位置烈度判定，距离放宽不等于烈度不足也提醒
++  max-distance-by-magnitude:
++    - "4.0: 250"
++    - "5.0: 500"
++    - "6.0: 800"
++    - "7.0: 1500"
++    - "8.0: 2500"
++    - "9.0: 4000"
++    - "10.0: 6000"
++  # S 波分段速度模型（km/s），按震源距(km)分段
++  # 默认值依据真实手机预警记录校准（四川→贵阳路径实测等效速度 3.8~4.0 km/s，
++  # 远距离含深部路径取 4.5），全国折中
++  s-wave-speed:
++    - "0-50: 3.6"
++    - "50-100: 3.8"
++    - "100-300: 4.0"
++    - "300-10000: 4.5"
++  # 烈度衰减公式: 预估烈度 I = a + b*M + c*ln(水平距离 + d)
++  # 默认值 = 小米手机地震预警同口径 (CalcCountdown: a=2.941 b=1.363 c=-1.494 d=7),
++  # 距离用"水平距离"不用震源距; 与国标分级一致: <3蓝 / 3-4黄 / 5-6橙 / 7+红
++  intensity-attenuation:
++    enable: true
++    a: 2.941
++    b: 1.363
++    c: -1.494
++    d: 7
++  # ip2region 数据库路径（相对服务器根目录）
++  ip-db-path: "plugins/MCEEW/ip2region.xdb"
++  # 在线 IP 定位增强（可选）: ip2region 离线表只到城市级，开启后玩家加入时
++  # 异步查询腾讯位置服务，可精确到区县并拿到坐标（默认缓存 24 小时，每 IP 一天只查一次）
++  # key/sk 免费申请: https://lbs.qq.com/ → 控制台 → 应用管理 → 创建应用 → 添加 WebServiceAPI
++  # sk 是新版 key 的签名密钥（控制台"密钥管理"可查），带 sk 的请求自动计算 sig 签名；
++  # 个人开发者配额约 1 万次/天，本插件用量为"玩家数/天"，远低于配额；失败自动降级离线
++  online-location:
++    enable: false
++    provider: "tencent"
++    key: ""
++    sk: ""
++    cache-hours: 24
++  # 玩家 IP 定位不到时使用的兜底位置（如局域网/内网玩家）。
++  # 格式: "城市名"（如 成都市）、"纬度,经度"（如 30.67,104.06）
++  #       或 "IP地址"（如 117.189.5.195，按该 IP 的在线定位/离线表结果兜底，
++  #       在线定位启用时会自动预取该 IP 的区县级坐标）。留空 = 不兜底
++  fallback-location: ""
++  # 玩家 IP 定位不到时是否输出日志
++  log-unknown-ip: false
++  # 本地烈度 >= 该阈值时，预警到达瞬间立即发强震 Title（设为 0 = 关闭）
++  strong-title-threshold: 3.0
++  bossbar:
++    # 固定颜色: PINK/BLUE/RED/GREEN/YELLOW/PURPLE/WHITE
++    color: "YELLOW"
++    # 按玩家位置烈度自动变色: >=3 红 / >=1 黄 / 其余绿
++    auto-color-by-intensity: true
++    # 占位符: {region} 震中 {mag} 震级 {depth} 深度km {distance} 距玩家km
++    #         {intensity} 烈度(整数) {intensity_desc} 烈度感受 {seconds} 剩余秒
++    # 每段颜色已区分（&c红 &e黄 &6金 &b青 &a绿 &7灰 &4深红）
++    title: "&c⚠ &e地震预警 &7| &6{region} &bM{mag} &7深&a{depth}km &7| &e距你 &a{distance}km &7| &c烈度 &4{intensity}&7({intensity_desc}) &7| &b{seconds}s &7后到达"
++    # 倒计时归零时是否发送 Title（详细提示）
++    on-arrive-title: true
++    on-arrive-title-text: "&c⚠ &4地震已到达！"
++    on-arrive-subtitle-text: "&6{region} &bM{mag} &7深&a{depth}km &7| &c你处烈度 &4{intensity}&7({intensity_desc}) &7| &e请就近躲避，注意余震"
++    # 到达时额外发送的聊天消息（留空 = 不发送）
++    on-arrive-chat: "&c[地震预警] &f震波已到达！\n&e震中: &f{region} &e| 震级: &fM{mag} &e| 深度: &f{depth}km\n&e距你: &f{distance}km &e| 你处烈度: &f{intensity}({intensity_desc})\n&6请就近躲避：远离窗户、高大家具与悬挂物，蹲下护住头部，注意余震"
++    # 本地烈度 >= 该阈值时，预警到达瞬间立即发 Title（不等倒计时归零）
++    # 按烈度分级措辞（避免"烈度3也叫强震预警"吓人），可分别修改
++    strong-titles:
++      3: "&e有感地震提醒"
++      4: "&6明显有感"
++      5: "&c较强震感"
++      6: "&c⚠ &4强震预警"
++      7: "&4☠ &4毁灭性地震"
++    strong-subtitles:
++      3: "&6{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请留意安全"
++      4: "&6{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请就近避险"
++      5: "&c{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请立即避险"
++      6: "&4{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请立即避险，保护头部"
++      7: "&4{region} &bM{mag} &7| 你处烈度 &4{intensity}&7({intensity_desc}) &7| &b预计 {seconds}s &7后到达，请立即逃生，远离一切建筑物"
++    # 强震 Title 重复刷新间隔（秒）：1 = 每秒刷新倒计时，0 = 只发一次
++    strong-repeat-seconds: 1
++  # 倒计时声音（可选）:
++  #   enable: true  = 用资源包自定义音效（需玩家应用对应资源包, 如 CraftEngine 资源包）
++  #   enable: false = 自动降级为游戏自带音效"滴滴"（无需资源包, 见 vanilla-fallback）
++  # 需要自定义声音资源包提供音效事件(如 CraftEngine 资源包: 数字 one~ten + di/didi/non +
++  # 预警音 tag0~tag4), 事件 key 格式: <命名空间>:<事件名>
++  sound:
++    enable: false
++    # 原版音效降级: enable: false 时不再静音, 自动用下方游戏自带音效"滴滴";
++    # 设 false = 完全静音(旧行为)。降级行为: 触发按烈度连响 + 每秒一声"滴" + 到达强调。
++    vanilla-fallback: true
++    # 降级用逐秒"滴"声(原版音效 key, 客户端都有; 可换 ui.button.click 等)
++    vanilla-tick-key: "minecraft:block.note_block.pling"
++    # 降级用触发/到达预警音(原版音效 key), 按烈度连响次数区分 (蓝2 黄3 橙4 红5 声)
++    vanilla-announce-key: "minecraft:block.note_block.pling"
++    # 数字/间隔音事件的命名空间(对应资源包的命名空间), 不装资源包就保持 enable: false
++    namespace: "yujing"
++    # 逐秒中文报数开关: 非空启用(资源包需含 one~ten/di/didi/non), 留空 = 只播 announce 不报数
++    tick: "yujing:tick"
++    # 报数延迟: 等预警音播完再开始（秒）。0 = 触发即报
++    tick-delay-seconds: 6.5
++    # 触发时按玩家位置烈度播放的预警播报音（资源包需含 tag0~tag4）
++    announce:
++      enable: false
++      # 预警音素材按小米 getAlertRaw: 烈度1→tag0, 2→tag1, 3-4→tag2, 5-6→tag3, 7+→tag4
++      "1": "yujing:tag0"
++      "2": "yujing:tag1"
++      "3": "yujing:tag2"
++      "4": "yujing:tag2"
++      "5": "yujing:tag3"
++      "6": "yujing:tag3"
++      "7": "yujing:tag4"
++    volume: 1.0
++    pitch: 1.0
++
+ # Do not change this value
+ config-version: 9

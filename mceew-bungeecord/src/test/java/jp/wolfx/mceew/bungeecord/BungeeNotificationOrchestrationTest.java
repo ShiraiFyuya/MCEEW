@@ -1,5 +1,7 @@
 package jp.wolfx.mceew.bungeecord;
 
+import static jp.wolfx.mceew.testing.WolfxFixtures.fixture;
+import static jp.wolfx.mceew.testing.WolfxFixtures.freshFixture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -8,17 +10,44 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import jp.wolfx.mceew.BungeeMessageProcessor;
 import jp.wolfx.mceew.notification.NotificationSource;
+import jp.wolfx.mceew.testing.TestWebSocketSupport;
 import org.junit.jupiter.api.Test;
 
 class BungeeNotificationOrchestrationTest {
+    @Test
+    void tsunamiUsesSelectedGroupServerChannelOverridesAndBungeeSuppression() {
+        NotificationSource source = NotificationSource.JMA_TSUNAMI;
+        RuntimeFixture fixture = runtimeFixture(BungeeNotificationTestSupport.config()
+                .group("coast", "lobby")
+                .sourceTarget(source, BungeeConfigSnapshot.TargetMode.SELECTED, Set.of(), Set.of("coast"))
+                .server("lobby", true, true, source, false, true).build());
+        var lobby = fixture.platform.addPlayer("lobby-player", "lobby");
+        var denied = fixture.platform.addPlayer("muted-player", "lobby");
+        var other = fixture.platform.addPlayer("other-player", "survival");
+        denied.permission("mceew.suppress.jma.tsunami", true);
+        fixture.runtime.start();
+        JsonObject warning = jp.wolfx.mceew.testing.WolfxFixtures.recordedReport("jma_tsunami/advisory", "jma_tsunami");
+        warning.addProperty("validUntil", java.time.Instant.now().plusSeconds(120).toString());
+        fixture.connector.attempt(0).message(warning.toString());
+        fixture.connector.attempt(0).message(warning.toString());
+        runAll(fixture);
+        assertTrue(lobby.chats().isEmpty());
+        assertEquals(1, lobby.titles().size());
+        assertTrue(denied.titles().isEmpty());
+        assertTrue(other.titles().isEmpty());
+        assertEquals(1, fixture.platform.consoleMessages().size());
+        assertTrue(fixture.runtime.bulletinInformation(source, "").contains("津波注意報"));
+        assertTrue(fixture.runtime.dispatchTest("special"));
+        runAll(fixture);
+        assertTrue(other.chats().get(0).contains("【テスト】"));
+        assertEquals(1, other.titles().size());
+        assertFalse(fixture.runtime.bulletinInformation(NotificationSource.JMA_SPECIAL_EQ, "").contains("巨大地震注意"));
+    }
+
     @Test
     void everyFreshRealtimeFixtureFlowsThroughCoreRouterAndBungeeDelivery() {
         RuntimeFixture fixture = runtimeFixture(
@@ -69,6 +98,7 @@ class BungeeNotificationOrchestrationTest {
                 1,
                 true,
                 new BungeeConfigSnapshot.SourceGates(true, false, true, true, true, true),
+                disabledSichuan.minimumIntensity(),
                 disabledSichuan.timeFormat(),
                 disabledSichuan.notificationDefaults(),
                 disabledSichuan.notificationSources(),
@@ -310,35 +340,6 @@ class BungeeNotificationOrchestrationTest {
 
     private static void runAll(RuntimeFixture fixture) {
         BungeeNotificationTestSupport.runAll(fixture.backend);
-    }
-
-    private static String freshFixture(String name) {
-        JsonObject payload = JsonParser.parseString(fixture(name)).getAsJsonObject();
-        if ("jma_eew".equals(name)) {
-            payload.addProperty("AnnouncedTime", "not-a-timestamp");
-        } else {
-            payload.addProperty("ReportTime", "not-a-timestamp");
-        }
-        return payload.toString();
-    }
-
-    private static String fixture(String name) {
-        Path root = Path.of(requiredSystemProperty("mceew.reactor.root"));
-        Path fixture = root.resolve(
-                "mceew-bukkit/src/test/resources/websocket/current-schema/" + name + ".json");
-        try {
-            return Files.readString(fixture, StandardCharsets.UTF_8);
-        } catch (IOException error) {
-            throw new IllegalStateException("Unable to read fixture: " + fixture, error);
-        }
-    }
-
-    private static String requiredSystemProperty(String name) {
-        String value = System.getProperty(name);
-        if (value == null || value.isBlank()) {
-            throw new IllegalStateException("Required Maven test property is missing: " + name);
-        }
-        return value;
     }
 
     private static final class RuntimeFixture {

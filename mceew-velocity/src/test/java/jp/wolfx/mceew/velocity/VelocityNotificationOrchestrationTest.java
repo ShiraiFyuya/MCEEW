@@ -1,27 +1,73 @@
 package jp.wolfx.mceew.velocity;
 
+import static jp.wolfx.mceew.testing.WolfxFixtures.fixture;
+import static jp.wolfx.mceew.testing.WolfxFixtures.freshFixture;
+import static jp.wolfx.mceew.testing.WolfxFixtures.recordedReport;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.velocitypowered.api.permission.Tristate;
-import java.io.IOException;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import jp.wolfx.mceew.VelocityMessageProcessor;
 import jp.wolfx.mceew.notification.NotificationSource;
+import jp.wolfx.mceew.testing.TestWebSocketSupport;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class VelocityNotificationOrchestrationTest {
     @TempDir
     Path temporaryDirectory;
+
+    @Test
+    void specialReportsUseTheirOwnTargetPermissionsAndBackendSoundOverride() throws Exception {
+        String yaml = "platform_config_version: 1\nglobal: {sources: {enable_jp: false}}\n"
+                + "minimum_intensity: {jma_eew: 7}\n"
+                + "targets: {default: {mode: none}, sources: {jma_special_eq: {mode: selected, groups: [coast]}}}\n"
+                + "groups: {coast: [lobby]}\nservers: {lobby: {sources: {jma_special_eq: {alert: false}}}}\n";
+        RuntimeFixture fixture = runtimeFixture(true, yaml);
+        var lobby = fixture.environment.addPlayer("lobby-player", "lobby", Set.of());
+        var muted = fixture.environment.addPlayer("muted-player", "lobby", Map.of("mceew.notify.jma.special", Tristate.FALSE));
+        var other = fixture.environment.addPlayer("other-player", "survival", Set.of());
+        fixture.runtime.start();
+        JsonObject frame = recordedReport("jma_special_eq", "jma_special_eq");
+        fixture.connector.attempt(0).message(frame.toString());
+        fixture.environment.scheduler().runAll();
+        assertTrue(lobby.messages().isEmpty());
+        JsonObject report = frame.getAsJsonArray("reports").get(0).getAsJsonObject();
+        report.addProperty("product", "VYSE60");
+        report.addProperty("id", "test-vyse60");
+        report.addProperty("time", java.time.Instant.now().toString());
+        report.remove("issuedAt");
+        report.addProperty("title", "北海道・三陸沖後発地震注意情報");
+        report.remove("label");
+        fixture.connector.attempt(0).message(frame.toString());
+        fixture.connector.attempt(0).message(frame.toString());
+        fixture.environment.scheduler().runAll();
+        assertEquals(1, lobby.messages().size());
+        assertEquals(1, lobby.titles().size());
+        var plain = PlainTextComponentSerializer.plainText();
+        assertEquals("後発地震注意情報", plain.serialize(lobby.titles().get(0).title()));
+        assertEquals("北海道・三陸沖", plain.serialize(lobby.titles().get(0).subtitle()));
+        assertTrue(plain.serialize(lobby.messages().get(0)).contains("北海道・三陸沖後発地震注意情報　発表"));
+        assertTrue(lobby.sounds().isEmpty());
+        assertTrue(muted.messages().isEmpty());
+        assertTrue(other.messages().isEmpty());
+        assertEquals(1, fixture.environment.consoleMessages().size());
+        assertTrue(fixture.runtime.bulletinInformation(NotificationSource.JMA_SPECIAL_EQ, "").contains("定例解説"));
+    }
 
     @Test
     void everyFreshRealtimeFixtureFlowsThroughCoreFactoryAndVelocityDelivery() throws Exception {
@@ -70,10 +116,41 @@ class VelocityNotificationOrchestrationTest {
 
         String alertText = LegacyComponentSerializer.legacySection().serialize(player.messages().get(0));
         String forecastText = LegacyComponentSerializer.legacySection().serialize(player.messages().get(1));
-        assertTrue(alertText.startsWith("§c緊急地震速報 (警報)"));
-        assertTrue(forecastText.startsWith("§e緊急地震速報 (予報)"));
+        assertTrue(alertText.startsWith("§c緊急地震速報（警報）"));
+        assertTrue(forecastText.startsWith("§e緊急地震速報（予報）"));
         assertTrue(player.permissionQueries().contains(NotificationSource.JMA_ALERT.getPermissionNode()));
         assertTrue(player.permissionQueries().contains(NotificationSource.JMA_FORECAST.getPermissionNode()));
+    }
+
+    @Test
+    void officialJmaExamplesReachPlayersWithTheirProductSpecificDetails() throws Exception {
+        RuntimeFixture fixture = runtimeFixture(true);
+        NotificationTestSupport.RecordingPlayer player = fixture.environment.addPlayer("player", "lobby", Set.of());
+        fixture.runtime.start();
+        String now = ZonedDateTime.now(ZoneId.of("Asia/Tokyo")).format(DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss"));
+        for (String name : List.of("plum_warning", "forecast_update", "level_method", "cancelled")) {
+            JsonObject report = recordedReport(name);
+            report.addProperty("AnnouncedTime", now);
+            fixture.connector.attempt(0).message(report.toString());
+        }
+        fixture.environment.scheduler().runAll();
+        PlainTextComponentSerializer plain = PlainTextComponentSerializer.plainText();
+        assertEquals(4, player.messages().size());
+        String warning = plain.serialize(player.messages().get(0));
+        assertTrue(warning.contains("警報対象地域 石川県能登"));
+        assertFalse(warning.contains("マグニチュード"));
+        assertFalse(warning.contains("深さ"));
+        String forecast = plain.serialize(player.messages().get(1));
+        assertTrue(forecast.contains("予報対象地域 静岡県西部"));
+        assertFalse(forecast.contains("警報対象地域"));
+        String level = plain.serialize(player.messages().get(2));
+        assertTrue(level.contains("検知（JST）"));
+        assertFalse(level.contains("発生"));
+        assertFalse(level.contains("10km"));
+        assertEquals("緊急地震速報（予報） 取消 第2報\n上川地方南部\n発表（JST） " + now,
+                plain.serialize(player.messages().get(3)));
+        assertEquals("緊急地震速報 取消", plain.serialize(player.titles().get(3).title()));
+        assertEquals("予報 上川地方南部", plain.serialize(player.titles().get(3).subtitle()));
     }
 
     @Test
@@ -307,7 +384,7 @@ class VelocityNotificationOrchestrationTest {
                 1, true,
                 sources[0], sources[1], sources[2],
                 sources[3], sources[4], sources[5],
-                loaded.notificationConfig());
+                loaded.tsunamiEnabled(), loaded.specialEnabled(), loaded.notificationConfig(), loaded.minimumIntensity());
         NotificationTestSupport.Environment environment = new NotificationTestSupport.Environment();
         TestVelocityApi.CapturingLogger logger = TestVelocityApi.logger();
         VelocityDelayScheduler scheduler = new VelocityDelayScheduler(environment.proxy(), this);
@@ -330,6 +407,7 @@ class VelocityNotificationOrchestrationTest {
         String initial = fixture(name);
         JsonObject changed = JsonParser.parseString(initial).getAsJsonObject();
         changed.addProperty("md5", String.valueOf(changedMd5Character).repeat(32));
+        changed.getAsJsonObject("No1").addProperty("magnitude", "5.5");
         fixture.connector.attempt(0).message(initial);
         fixture.connector.attempt(0).message(initial);
         fixture.connector.attempt(0).message(changed.toString());
@@ -357,35 +435,6 @@ class VelocityNotificationOrchestrationTest {
                 + "  sources: {}\n"
                 + "groups: {}\n"
                 + "servers: {}\n";
-    }
-
-    private static String freshFixture(String name) {
-        JsonObject payload = JsonParser.parseString(fixture(name)).getAsJsonObject();
-        if ("jma_eew".equals(name)) {
-            payload.addProperty("AnnouncedTime", "not-a-timestamp");
-        } else {
-            payload.addProperty("ReportTime", "not-a-timestamp");
-        }
-        return payload.toString();
-    }
-
-    private static String fixture(String name) {
-        Path root = Path.of(requiredSystemProperty("mceew.reactor.root"));
-        Path fixture = root.resolve(
-                "mceew-bukkit/src/test/resources/websocket/current-schema/" + name + ".json");
-        try {
-            return Files.readString(fixture, StandardCharsets.UTF_8);
-        } catch (IOException error) {
-            throw new IllegalStateException("Unable to read fixture: " + fixture, error);
-        }
-    }
-
-    private static String requiredSystemProperty(String name) {
-        String value = System.getProperty(name);
-        if (value == null || value.isBlank()) {
-            throw new IllegalStateException("Required Maven test property is missing: " + name);
-        }
-        return value;
     }
 
     private static final class RuntimeFixture {

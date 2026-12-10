@@ -1,5 +1,8 @@
 package jp.wolfx.mceew.velocity;
 
+import static jp.wolfx.mceew.testing.WolfxFixtures.fixture;
+import static jp.wolfx.mceew.testing.WolfxFixtures.currentReport;
+import static jp.wolfx.mceew.testing.WolfxFixtures.freshFixture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -24,6 +27,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import jp.wolfx.mceew.VelocityMessageProcessor;
 import jp.wolfx.mceew.notification.NotificationSource;
+import jp.wolfx.mceew.testing.TestWebSocketSupport;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.junit.jupiter.api.Test;
@@ -82,6 +86,36 @@ class VelocityTransactionalReloadTest {
                 LEGACY.serialize(player.messages().get(player.messages().size() - 1)));
         assertEquals(1, harness.runtimeCreations.get());
         assertEquals(1, runtime.coreLogHandlerCount());
+    }
+
+    @Test
+    void thresholdReloadAppliesToTheNextRevisionAndRejectsInvalidSettingsAtomically() {
+        String base = config(true, true, "CUSTOM %num%", "all");
+        ReloadHarness harness = reloadHarness("minimum", base + "minimum_intensity: {sc_eew: 7}\n");
+        NotificationTestSupport.RecordingPlayer player = harness.environment.addPlayer("recipient", "lobby", Set.of());
+        JsonObject report = currentReport("sc_eew");
+        harness.connector.attempt(0).message(report.toString());
+        harness.environment.scheduler().runAll();
+        assertTrue(player.messages().isEmpty());
+        assertTrue(player.sounds().isEmpty());
+        assertTrue(player.titles().isEmpty());
+        assertTrue(harness.environment.consoleMessages().isEmpty());
+
+        writeConfig(harness.dataDirectory, base + "minimum_intensity: {sc_eew: '5+'}\n");
+        assertEquals(List.of(MCEEWVelocity.ReloadOutcome.FAILED), harness.reload());
+        report.addProperty("ReportNum", 2);
+        assertEquals(VelocityMessageProcessor.Outcome.BELOW_MINIMUM,
+                harness.runtime().processApplicationMessage(report.toString()).outcome());
+        writeConfig(harness.dataDirectory, base + "minimum_intensity: {sc_eew: 5}\n");
+        assertEquals(List.of(MCEEWVelocity.ReloadOutcome.SUCCESS), harness.reload());
+        harness.connector.attempt(0).message(report.toString()); // replay remains silent
+        report.addProperty("ReportNum", 3);
+        harness.connector.attempt(0).message(report.toString());
+        harness.environment.scheduler().runAll();
+        assertEquals(List.of("CUSTOM 3"), legacy(player.messages()));
+        assertEquals(1, player.titles().size());
+        assertEquals(1, player.sounds().size());
+        assertEquals(1, harness.environment.consoleMessages().size());
     }
 
     @Test
@@ -155,8 +189,8 @@ class VelocityTransactionalReloadTest {
 
         writeConfig(harness.dataDirectory, eqlistConfig(true, true));
         assertEquals(List.of(MCEEWVelocity.ReloadOutcome.SUCCESS), harness.reload());
-        runtime.processApplicationMessage(changedEqlist("jma_eqlist", 'a', "通知再開"));
-        runtime.processApplicationMessage(changedEqlist("cenc_eqlist", 'b', "通知恢复"));
+        runtime.processApplicationMessage(changedEqlist("jma_eqlist", '1', "通知再開"));
+        runtime.processApplicationMessage(changedEqlist("cenc_eqlist", '2', "通知恢复"));
         harness.environment.scheduler().runAll();
 
         assertEquals(4, player.messages().size());
@@ -485,17 +519,6 @@ class VelocityTransactionalReloadTest {
                 .toString();
     }
 
-    private static String freshFixture(String name) {
-        String payload = fixture(name);
-        return "jma_eew".equals(name)
-                ? payload.replaceFirst(
-                        "\"AnnouncedTime\"\\s*:\\s*\"[^\"]*\"",
-                        "\"AnnouncedTime\":\"not-a-timestamp\"")
-                : payload.replaceFirst(
-                        "\"ReportTime\"\\s*:\\s*\"[^\"]*\"",
-                        "\"ReportTime\":\"not-a-timestamp\"");
-    }
-
     private static String changedEqlist(String name, char md5Character, String region) {
         JsonObject changed = JsonParser.parseString(fixture(name)).getAsJsonObject();
         changed.addProperty("md5", String.valueOf(md5Character).repeat(32));
@@ -512,25 +535,6 @@ class VelocityTransactionalReloadTest {
                 + "    cenc_eqlist:\n"
                 + "      broadcast: " + cencBroadcast + "\n"
                 + "targets:\n");
-    }
-
-    private static String fixture(String name) {
-        Path root = Path.of(requiredSystemProperty("mceew.reactor.root"));
-        Path fixture = root.resolve(
-                "mceew-bukkit/src/test/resources/websocket/current-schema/" + name + ".json");
-        try {
-            return Files.readString(fixture, StandardCharsets.UTF_8);
-        } catch (IOException error) {
-            throw new IllegalStateException("Unable to read fixture: " + fixture, error);
-        }
-    }
-
-    private static String requiredSystemProperty(String name) {
-        String value = System.getProperty(name);
-        if (value == null || value.isBlank()) {
-            throw new IllegalStateException("Required Maven test property is missing: " + name);
-        }
-        return value;
     }
 
     private static void writeConfig(Path dataDirectory, String config) {

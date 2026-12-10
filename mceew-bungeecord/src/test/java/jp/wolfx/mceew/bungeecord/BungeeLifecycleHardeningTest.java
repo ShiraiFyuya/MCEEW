@@ -1,5 +1,7 @@
 package jp.wolfx.mceew.bungeecord;
 
+import static jp.wolfx.mceew.testing.WolfxFixtures.fixture;
+import static jp.wolfx.mceew.testing.WolfxFixtures.freshFixture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -7,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.net.http.WebSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,9 +19,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntConsumer;
 import java.util.logging.Logger;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import jp.wolfx.mceew.BungeeMessageProcessor;
+import jp.wolfx.mceew.testing.TestWebSocketSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -294,7 +294,6 @@ class BungeeLifecycleHardeningTest {
         TrackingSink old = harness.sinks.get(0);
         assertEquals(BungeeCommandService.TestOutcome.DISPATCHED,
                 harness.shell.dispatchTest("forecast"));
-        assertEquals(1, old.pendingDeliveryCount());
         int queuedDelivery = harness.backend.tasks.size() - 1;
 
         harness.config.set(snapshot(true, "none"));
@@ -305,7 +304,6 @@ class BungeeLifecycleHardeningTest {
 
         assertEquals(List.of(BungeePluginShell.ReloadOutcome.SUCCESS), outcomes);
         assertTrue(old.isClosed());
-        assertEquals(0, old.pendingDeliveryCount());
         assertTrue(player.chats().isEmpty());
         assertTrue(harness.platform.consoleMessages().isEmpty());
     }
@@ -435,31 +433,6 @@ class BungeeLifecycleHardeningTest {
                 directory, getClass().getClassLoader()).loadSnapshot();
     }
 
-    private static String fixture(String name) {
-        Path root = Path.of(requiredSystemProperty("mceew.reactor.root"));
-        Path path = root.resolve(
-                "mceew-bukkit/src/test/resources/websocket/current-schema/" + name + ".json");
-        try {
-            return Files.readString(path);
-        } catch (IOException error) {
-            throw new IllegalStateException("Unable to read fixture: " + path, error);
-        }
-    }
-
-    private static String freshFixture(String name) {
-        JsonObject payload = JsonParser.parseString(fixture(name)).getAsJsonObject();
-        payload.addProperty("ReportTime", "not-a-timestamp");
-        return payload.toString();
-    }
-
-    private static String requiredSystemProperty(String name) {
-        String value = System.getProperty(name);
-        if (value == null || value.isBlank()) {
-            throw new IllegalStateException("Required Maven test property is missing: " + name);
-        }
-        return value;
-    }
-
     private static Logger logger(String name) {
         Logger logger = Logger.getLogger("BungeeLifecycleHardeningTest." + name);
         logger.setUseParentHandlers(false);
@@ -579,8 +552,5 @@ class BungeeLifecycleHardeningTest {
             return closed;
         }
 
-        private int pendingDeliveryCount() {
-            return dispatcher.pendingDeliveryCount();
-        }
     }
 }

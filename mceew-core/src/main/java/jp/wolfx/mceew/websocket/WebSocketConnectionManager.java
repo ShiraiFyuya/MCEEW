@@ -22,7 +22,9 @@ public final class WebSocketConnectionManager {
     static final String JMA_QUERY = "query_jmaeqlist";
     static final String CENC_QUERY = "query_cenceqlist";
     static final long BOOTSTRAP_QUERY_INTERVAL_MILLIS = 1200L;
-    static final List<String> BOOTSTRAP_QUERIES = List.of(JMA_QUERY, CENC_QUERY);
+    static final List<String> BOOTSTRAP_QUERIES = List.of(JMA_QUERY, CENC_QUERY,
+            "query_jmatsunami", "query_jmaspecialeq");
+    static final int MAX_TEXT_CHARACTERS = 1024 * 1024;
     static final long CONNECT_TIMEOUT_MILLIS = 20_000L;
     static final long KEEPALIVE_INTERVAL_MILLIS = 30_000L;
     static final long KEEPALIVE_TIMEOUT_MILLIS = 15_000L;
@@ -55,13 +57,13 @@ public final class WebSocketConnectionManager {
     private final Connector connector;
     private final DelayScheduler delayScheduler;
     private final Consumer<String> messageConsumer;
+    private final Consumer<Boolean> connectionListener;
     private final Logger logger;
     private final long initialReconnectDelayMillis;
 
     private long generation;
     private ConnectionState state = ConnectionState.STOPPED;
     private long nextReconnectDelayMillis;
-    private long bootstrapGeneration = -1L;
     private long livenessSequence;
     private WebSocket activeSocket;
     private CompletableFuture<WebSocket> connecting;
@@ -79,6 +81,14 @@ public final class WebSocketConnectionManager {
             long reconnectDelay,
             TimeUnit reconnectDelayUnit
     ) {
+        this(connector, delayScheduler, messageConsumer, open -> {}, logger, reconnectDelay, reconnectDelayUnit);
+    }
+
+    public WebSocketConnectionManager(
+            Connector connector, DelayScheduler delayScheduler, Consumer<String> messageConsumer,
+            Consumer<Boolean> connectionListener, Logger logger, long reconnectDelay, TimeUnit reconnectDelayUnit
+    ) {
+        this.connectionListener = Objects.requireNonNull(connectionListener, "connectionListener");
         this.connector = Objects.requireNonNull(connector, "connector");
         this.delayScheduler = Objects.requireNonNull(delayScheduler, "delayScheduler");
         this.messageConsumer = Objects.requireNonNull(messageConsumer, "messageConsumer");
@@ -120,6 +130,7 @@ public final class WebSocketConnectionManager {
             token = ++generation;
             oldSocket = activeSocket;
             activeSocket = null;
+            connectionListener.accept(false);
             oldConnection = connecting;
             connecting = null;
             oldConnectTimeout = scheduledConnectTimeout;
@@ -158,6 +169,7 @@ public final class WebSocketConnectionManager {
             generation++;
             oldSocket = activeSocket;
             activeSocket = null;
+            connectionListener.accept(false);
             oldConnection = connecting;
             connecting = null;
             oldConnectTimeout = scheduledConnectTimeout;
@@ -321,6 +333,7 @@ public final class WebSocketConnectionManager {
             connecting = null;
             connectTimeout = scheduledConnectTimeout;
             scheduledConnectTimeout = null;
+            connectionListener.accept(false);
             state = ConnectionState.DISCONNECTED;
             reconnectToken = ++generation;
         }
@@ -346,6 +359,7 @@ public final class WebSocketConnectionManager {
                 return;
             }
             activeSocket = null;
+            connectionListener.accept(false);
             bootstrap = scheduledBootstrap;
             scheduledBootstrap = null;
             liveness = scheduledLiveness;
@@ -511,7 +525,7 @@ public final class WebSocketConnectionManager {
         CompletableFuture<WebSocket> send = null;
         Throwable sendFailure = null;
         synchronized (lock) {
-            if (!isCurrentBootstrap(token, socket)) {
+            if (!isCurrentSocket(token, socket)) {
                 return;
             }
             try {
@@ -537,7 +551,7 @@ public final class WebSocketConnectionManager {
     private void scheduleBootstrapQuery(long token, WebSocket socket, int queryIndex) {
         Throwable scheduleFailure = null;
         synchronized (lock) {
-            if (!isCurrentBootstrap(token, socket) || scheduledBootstrap != null) {
+            if (!isCurrentSocket(token, socket) || scheduledBootstrap != null) {
                 return;
             }
             try {
@@ -558,7 +572,7 @@ public final class WebSocketConnectionManager {
 
     private void runBootstrapQuery(long token, WebSocket socket, int queryIndex) {
         synchronized (lock) {
-            if (!isCurrentBootstrap(token, socket) || scheduledBootstrap == null) {
+            if (!isCurrentSocket(token, socket) || scheduledBootstrap == null) {
                 return;
             }
             scheduledBootstrap = null;
@@ -570,10 +584,6 @@ public final class WebSocketConnectionManager {
             long token, WebSocket socket, String query, Throwable error) {
         handleConnectionFailure(token, socket, error,
                 "Failed to send WebSocket bootstrap query: " + query);
-    }
-
-    private boolean isCurrentBootstrap(long token, WebSocket socket) {
-        return bootstrapGeneration == token && isCurrentSocket(token, socket);
     }
 
     private boolean isCurrentGeneration(long token) {
@@ -642,6 +652,7 @@ public final class WebSocketConnectionManager {
         private final long token;
         private final boolean reconnectAttempt;
         private final StringBuilder messageBuffer = new StringBuilder();
+        private boolean discardText;
 
         private ConnectionListener(long token, boolean reconnectAttempt) {
             this.token = token;
@@ -652,7 +663,6 @@ public final class WebSocketConnectionManager {
         public void onOpen(WebSocket socket) {
             ScheduledAction connectTimeout;
             ScheduledAction reconnect;
-            boolean startBootstrap;
             synchronized (lock) {
                 if (!isCurrentGeneration(token) || (activeSocket != null && activeSocket != socket)) {
                     socket.abort();
@@ -669,10 +679,7 @@ public final class WebSocketConnectionManager {
                 scheduledReconnect = null;
                 nextReconnectDelayMillis = initialReconnectDelayMillis;
                 state = ConnectionState.CONNECTED;
-                startBootstrap = bootstrapGeneration != token;
-                if (startBootstrap) {
-                    bootstrapGeneration = token;
-                }
+                connectionListener.accept(true);
             }
             cancel(connectTimeout);
             cancel(reconnect);
@@ -680,9 +687,7 @@ public final class WebSocketConnectionManager {
                     ? "Reconnected to WebSocket API."
                     : "Connected to WebSocket API.");
             requestNext(token, socket);
-            if (startBootstrap) {
-                sendBootstrapQuery(token, socket, 0);
-            }
+            sendBootstrapQuery(token, socket, 0);
             scheduleKeepAlivePing(token, socket);
         }
 
@@ -695,6 +700,16 @@ public final class WebSocketConnectionManager {
             }
             recordInboundActivity(token, socket);
             try {
+                if (!discardText && data.length() > MAX_TEXT_CHARACTERS - messageBuffer.length()) {
+                    discardText = true;
+                    messageBuffer.setLength(0);
+                    logger.warning("Ignoring oversized Wolfx WebSocket message.");
+                }
+                if (discardText) {
+                    discardText = !last;
+                    requestNext(token, socket);
+                    return CompletableFuture.completedFuture(null);
+                }
                 messageBuffer.append(data);
                 if (last) {
                     String completeMessage = messageBuffer.toString();
@@ -746,6 +761,7 @@ public final class WebSocketConnectionManager {
                     return CompletableFuture.completedFuture(null);
                 }
                 activeSocket = null;
+                connectionListener.accept(false);
                 bootstrap = scheduledBootstrap;
                 scheduledBootstrap = null;
                 liveness = scheduledLiveness;

@@ -5,10 +5,8 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import jp.wolfx.mceew.testing.WolfxFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -51,7 +49,7 @@ class WolfxMessageRouterTest {
     void missingAndWrongParserFieldsPreserveCurrentGsonConversionBehavior() {
         JsonObject missing = fixture("cenc_eew");
         missing.remove("ReportNum");
-        assertThrows(NullPointerException.class,
+        assertThrows(NumberFormatException.class,
                 () -> router.parseRealtime(router.route(missing.toString())));
 
         JsonObject primitiveTypes = fixture("cenc_eew");
@@ -64,7 +62,7 @@ class WolfxMessageRouterTest {
 
         JsonObject objectValue = fixture("cenc_eew");
         objectValue.add("MaxIntensity", new JsonObject());
-        assertThrows(UnsupportedOperationException.class,
+        assertThrows(IllegalStateException.class,
                 () -> router.parseRealtime(router.route(objectValue.toString())));
     }
 
@@ -75,6 +73,18 @@ class WolfxMessageRouterTest {
                     "{\"type\":\"" + type + "\"}");
             assertThrows(IllegalArgumentException.class,
                     () -> router.parseRealtime(routed), type);
+        }
+    }
+
+    @Test
+    void canonicalRealtimeFixturesUseOfficialMagnitudeField() {
+        for (String source : new String[]{
+                "jma_eew", "sc_eew", "fj_eew", "cwa_eew", "cenc_eew", "cq_eew"}) {
+            JsonObject payload = fixture(source);
+            assertTrue(payload.has("Magnitude"), source);
+
+            RealtimeEewEvent event = router.parseRealtime(router.route(payload.toString()));
+            assertEquals(payload.get("Magnitude").getAsString(), event.getMagnitude(), source);
         }
     }
 
@@ -113,13 +123,12 @@ class WolfxMessageRouterTest {
     }
 
     @Test
-    void jmaNullDepthPreservesTheCurrentFailure() {
+    void jmaNullDepthIsUnknown() {
         JsonObject payload = fixture("jma_eew");
         payload.add("Depth", null);
         WolfxMessageRouter.RoutedMessage routed = router.route(payload.toString());
 
-        assertThrows(UnsupportedOperationException.class,
-                () -> router.parseRealtime(routed));
+        assertEquals("", ((JmaEewEvent) router.parseRealtime(routed)).getDepth());
     }
 
     @Test
@@ -133,7 +142,7 @@ class WolfxMessageRouterTest {
         payload.add("Depth", null);
         payload.addProperty("MaxIntensity", "5.5");
         event = (RegionalEewEvent) router.parseRealtime(router.route(payload.toString()));
-        assertEquals("10", event.getDepth());
+        assertEquals("", event.getDepth());
         assertEquals("6", event.getMaximumIntensity());
     }
 
@@ -174,7 +183,7 @@ class WolfxMessageRouterTest {
         payload.add("Depth", null);
         payload.addProperty("MaxIntensity", "6.6");
         event = (RegionalEewEvent) router.parseRealtime(router.route(payload.toString()));
-        assertEquals("10", event.getDepth());
+        assertEquals("", event.getDepth());
         assertEquals("7", event.getMaximumIntensity());
     }
 
@@ -189,7 +198,7 @@ class WolfxMessageRouterTest {
         payload.add("Depth", null);
         payload.addProperty("MaxIntensity", "4.4");
         event = (RegionalEewEvent) router.parseRealtime(router.route(payload.toString()));
-        assertEquals("10", event.getDepth());
+        assertEquals("", event.getDepth());
         assertEquals("4", event.getMaximumIntensity());
     }
 
@@ -254,16 +263,6 @@ class WolfxMessageRouterTest {
     }
 
     private static JsonObject fixture(String name) {
-        String path = "websocket/current-schema/" + name + ".json";
-        try (InputStream input = WolfxMessageRouterTest.class
-                .getClassLoader().getResourceAsStream(path)) {
-            if (input == null) {
-                throw new IllegalStateException("Fixture not found: " + path);
-            }
-            return JsonParser.parseString(
-                    new String(input.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
-        } catch (IOException error) {
-            throw new IllegalStateException("Unable to read fixture " + path, error);
-        }
+        return JsonParser.parseString(WolfxFixtures.fixture(name)).getAsJsonObject();
     }
 }

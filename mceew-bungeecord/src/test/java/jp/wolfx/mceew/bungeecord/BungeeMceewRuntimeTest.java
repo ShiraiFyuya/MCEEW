@@ -1,19 +1,19 @@
 package jp.wolfx.mceew.bungeecord;
 
+import static jp.wolfx.mceew.testing.WolfxFixtures.fixture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.net.http.WebSocket;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 import jp.wolfx.mceew.BungeeMessageProcessor;
+import jp.wolfx.mceew.testing.TestWebSocketSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -114,7 +114,7 @@ class BungeeMceewRuntimeTest {
         harness.runtime.processApplicationMessage(fixture("cenc_eqlist"));
 
         assertTrue(harness.runtime.latestJmaEarthquakeInformation().contains("能登半島沖"));
-        assertTrue(harness.runtime.latestJmaEarthquakeInformation().startsWith("§e地震情報"));
+        assertTrue(harness.runtime.latestJmaEarthquakeInformation().startsWith("§b気象庁 地震情報"));
         assertTrue(harness.runtime.latestCencEarthquakeInformation().contains("中国地震台网"));
         assertEquals(0, harness.connector.connectionCount(),
                 "cached info commands do not trigger WebSocket work");
@@ -222,25 +222,6 @@ class BungeeMceewRuntimeTest {
         Logger logger = Logger.getLogger("BungeeMceewRuntimeTest." + name);
         logger.setUseParentHandlers(false);
         return logger;
-    }
-
-    private static String fixture(String name) {
-        Path root = Path.of(requiredSystemProperty("mceew.reactor.root"));
-        Path fixture = root.resolve(
-                "mceew-bukkit/src/test/resources/websocket/current-schema/" + name + ".json");
-        try {
-            return Files.readString(fixture, StandardCharsets.UTF_8);
-        } catch (IOException error) {
-            throw new IllegalStateException("Unable to read fixture: " + fixture, error);
-        }
-    }
-
-    private static String requiredSystemProperty(String name) {
-        String value = System.getProperty(name);
-        if (value == null || value.isBlank()) {
-            throw new IllegalStateException("Required Maven test property is missing: " + name);
-        }
-        return value;
     }
 
     private static final class RuntimeHarness {

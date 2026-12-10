@@ -1,6 +1,7 @@
 package jp.wolfx.mceew;
 
 import com.google.gson.JsonObject;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -47,6 +48,7 @@ class MceewMessageRoutingTest {
         MceewCharacterizationSupport.Harness harness = MceewCharacterizationSupport.harness();
         JsonObject jma = MceewCharacterizationSupport.fixture("jma_eqlist");
         JsonObject cenc = MceewCharacterizationSupport.fixture("cenc_eqlist");
+        cenc.getAsJsonObject("No1").addProperty("type", "automatic");
 
         harness.route(jma.toString());
         harness.route(cenc.toString());
@@ -56,7 +58,9 @@ class MceewMessageRoutingTest {
         assertTrue(harness.console.isEmpty(), "first list snapshots are bootstrap-only");
 
         jma.addProperty("md5", "cccccccccccccccccccccccccccccccc");
+        jma.getAsJsonObject("No1").addProperty("max_lpgm", "0");
         cenc.addProperty("md5", "dddddddddddddddddddddddddddddddd");
+        cenc.getAsJsonObject("No1").addProperty("type", "reviewed");
         harness.route(jma.toString());
         assertEquals(List.of("mceew.notify.all", "mceew.notify.jma.eqlist"),
                 List.copyOf(harness.player.queriedPermissions));
@@ -88,20 +92,22 @@ class MceewMessageRoutingTest {
 
     @Test
     void eachDisabledRealtimeSourceIsIgnoredWithoutDisablingOtherSources() {
-        Map<String, String> flagByFixture = Map.of(
-                "jma_eew", "jpEewBoolean",
-                "sc_eew", "scEewBoolean",
-                "fj_eew", "fjEewBoolean",
-                "cwa_eew", "cwaEewBoolean",
-                "cenc_eew", "cencEewBoolean",
-                "cq_eew", "cqEewBoolean"
+        Map<String, String> configPathByFixture = Map.of(
+                "jma_eew", "enable_jp",
+                "sc_eew", "enable_sc",
+                "fj_eew", "enable_fj",
+                "cwa_eew", "enable_cwa",
+                "cenc_eew", "enable_cenceew",
+                "cq_eew", "enable_cq"
         );
 
-        for (Map.Entry<String, String> entry : flagByFixture.entrySet()) {
+        for (Map.Entry<String, String> entry : configPathByFixture.entrySet()) {
+            YamlConfiguration configuration = MceewCharacterizationSupport.defaultConfiguration();
+            configuration.set(entry.getValue(), false);
             MceewCharacterizationSupport.Harness harness =
-                    MceewCharacterizationSupport.harness();
-            MceewCharacterizationSupport.field(harness.plugin, entry.getValue(), false);
+                    MceewCharacterizationSupport.harness(configuration);
 
+            harness.route("{\"type\":\"" + entry.getKey() + "\"}");
             harness.routeFresh(entry.getKey());
 
             assertTrue(harness.console.isEmpty(), entry.getKey());
@@ -109,50 +115,28 @@ class MceewMessageRoutingTest {
             assertTrue(harness.player.titles.isEmpty(), entry.getKey());
             assertTrue(harness.player.sounds.isEmpty(), entry.getKey());
 
-            if (!entry.getKey().equals("jma_eew")) {
-                harness.routeFresh("jma_eew");
-                assertFalse(harness.player.chat.isEmpty(), entry.getKey());
-            }
-        }
-    }
-
-    @Test
-    void disabledRealtimeSourcesRemainUnparsed() {
-        Map<String, String> flagByType = Map.of(
-                "jma_eew", "jpEewBoolean",
-                "sc_eew", "scEewBoolean",
-                "fj_eew", "fjEewBoolean",
-                "cwa_eew", "cwaEewBoolean",
-                "cenc_eew", "cencEewBoolean",
-                "cq_eew", "cqEewBoolean"
-        );
-
-        for (Map.Entry<String, String> entry : flagByType.entrySet()) {
-            MceewCharacterizationSupport.Harness harness =
-                    MceewCharacterizationSupport.harness();
-            MceewCharacterizationSupport.field(harness.plugin, entry.getValue(), false);
-
-            harness.route("{\"type\":\"" + entry.getKey() + "\"}");
-
-            assertTrue(harness.console.isEmpty(), entry.getKey());
-            assertTrue(harness.player.chat.isEmpty(), entry.getKey());
-            assertTrue(harness.player.titles.isEmpty(), entry.getKey());
-            assertTrue(harness.player.sounds.isEmpty(), entry.getKey());
+            harness.routeFresh(entry.getKey().equals("jma_eew") ? "sc_eew" : "jma_eew");
+            assertFalse(harness.player.chat.isEmpty(), entry.getKey());
         }
     }
 
     @Test
     void disabledEarthquakeListActionsStillUpdateChangedCachesWithoutNotification() {
-        MceewCharacterizationSupport.Harness harness = MceewCharacterizationSupport.harness();
-        MceewCharacterizationSupport.field(harness.plugin, "jmaEqlistBoolean", false);
-        MceewCharacterizationSupport.field(harness.plugin, "cencEqlistBoolean", false);
+        YamlConfiguration configuration = MceewCharacterizationSupport.defaultConfiguration();
+        configuration.set("Action.jma", false);
+        configuration.set("Action.cenc", false);
+        MceewCharacterizationSupport.Harness harness =
+                MceewCharacterizationSupport.harness(configuration);
         JsonObject jma = MceewCharacterizationSupport.fixture("jma_eqlist");
         JsonObject cenc = MceewCharacterizationSupport.fixture("cenc_eqlist");
+        cenc.getAsJsonObject("No1").addProperty("type", "automatic");
 
         harness.route(jma.toString());
         harness.route(cenc.toString());
         jma.addProperty("md5", "cccccccccccccccccccccccccccccccc");
+        jma.getAsJsonObject("No1").addProperty("max_lpgm", "0");
         cenc.addProperty("md5", "dddddddddddddddddddddddddddddddd");
+        cenc.getAsJsonObject("No1").addProperty("type", "reviewed");
         harness.route(jma.toString());
         harness.route(cenc.toString());
 
