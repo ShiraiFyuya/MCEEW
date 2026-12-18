@@ -137,17 +137,21 @@ Countdown:
 
 `enable: false` 时由 `vanilla-fallback` 决定是否降级到原版音效，设成 `false` 就是完全静音。
 
-**可选资源包 `MCEEW-yujing-sounds-v1.1.zip`**
+**可选资源包（二选一，事件都在 `yujing` 命名空间）**
 
-- 下载：[Releases · v2.10.0-countdown](https://github.com/ShiraiFyuya/MCEEW/releases/download/v2.10.0-countdown/MCEEW-yujing-sounds-v1.1.zip)（约 310 KB）
+| 资源包 | 适用 | 下载 |
+| --- | --- | --- |
+| `MCEEW-yujing-sounds-v1.1.zip` | 原版服务器 / 玩家手动 | [Releases · v2.10.0-countdown](https://github.com/ShiraiFyuya/MCEEW/releases/download/v2.10.0-countdown/MCEEW-yujing-sounds-v1.1.zip)（约 310 KB） |
+| `MCEEW-yujing-sounds-CE-v2.0.0.zip` | CraftEngine | [Releases · v2.10.0-countdown](https://github.com/ShiraiFyuya/MCEEW/releases/download/v2.10.0-countdown/MCEEW-yujing-sounds-CE-v2.0.0.zip)（约 310 KB） |
+
 - 内容：数字 `one` ~ `ten`、间隔音 `di` / `didi` / `non`、预警音 `tag0` ~ `tag4`，共 19 个音效（另含 `wu`）
-- **命名空间**：与 CraftEngine 包一致，事件注册在 `yujing` 命名空间（`assets/yujing/sounds.json`，`yujing:one` 等），配置默认 `namespace: "yujing"` 直接可用。旧版 v1.0 zip 注册在 `minecraft` 命名空间，继续用的话把 `namespace` 和 `announce` 键改成 `minecraft:` 即可
+- **命名空间**：统一为 `yujing`（`yujing:one` 等），配置默认 `namespace: "yujing"` 直接可用。旧版 v1.0 zip 注册在 `minecraft` 命名空间，继续用的话把 `namespace` 和 `announce` 键改成 `minecraft:` 即可
 
-安装方式（任选其一）：
+安装：
 
-1. **服务器资源包**：把 zip 放到服务器资源包目录，在 `server.properties` 的 `resource-pack=` 填它的直链
-2. **玩家手动**：放进 `.minecraft/resourcepacks/`，在游戏"选项 → 资源包"里启用
-3. **CraftEngine**：作为 CE 资源包放到 `plugins/CraftEngine/resources/yujing/`，由 CraftEngine 自动下发
+1. **服务器资源包**（v1.1 zip）：放到服务器资源包目录，在 `server.properties` 的 `resource-pack=` 填它的直链
+2. **玩家手动**（v1.1 zip）：放进 `.minecraft/resourcepacks/`，在游戏"选项 → 资源包"里启用
+3. **CraftEngine**（CE zip）：解压到 `plugins/CraftEngine/resources/`（得到 `plugins/CraftEngine/resources/yujing/`，含 `pack.yml` 与 `configuration/sounds.yml`），重载或重启后由 CraftEngine 自动下发
 
 CE 包与新版普通资源包用同一份配置：
 
