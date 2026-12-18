@@ -126,10 +126,53 @@ Countdown:
 3. 内置 ip2region 离线库 + 城市坐标表
 4. `fallback-location`
 
-### 音效
+### 音效与资源包
 
-- `Countdown.sound.enable: false`（默认）：原版音效"滴滴"，触发时按烈度连响，随后每秒一声，到达再强调
-- `enable: true`：需要配套资源包，触发时播报警音，之后逐秒中文报数；命名空间与事件名可在配置里修改
+倒计时音效有两种模式：
+
+| `Countdown.sound.enable` | 效果 | 需要资源包 |
+| --- | --- | --- |
+| `false`（默认） | 原版音效"滴滴"：触发时按烈度连响，之后每秒一声，到达再强调 | 否 |
+| `true` | 中文语音：触发时按烈度播预警音，随后逐秒报数 | **是** |
+
+`enable: false` 时由 `vanilla-fallback` 决定是否降级到原版音效，设成 `false` 就是完全静音。
+
+**可选资源包 `MCEEW-yujing-sounds-v1.0.zip`**
+
+- 下载：[Releases · v2.9.1-countdown](https://github.com/ShiraiFyuya/MCEEW/releases/download/v2.9.1-countdown/MCEEW-yujing-sounds-v1.0.zip)（约 310 KB）
+- 内容：数字 `one` ~ `ten`、间隔音 `di` / `didi` / `non`、预警音 `tag0` ~ `tag4`，共 19 个音效（另含 `wu`）
+- 该包把事件注册在 **`minecraft` 命名空间**（`assets/minecraft/sounds.json`）。直接使用时请按下方示例把 `namespace` 和 `announce` 的键改成 `minecraft:`；也可以把包改到自定义命名空间（例如 `assets/yujing/`）后使用默认的 `yujing`
+
+安装方式（任选其一）：
+
+1. **服务器资源包**：把 zip 放到服务器资源包目录，在 `server.properties` 的 `resource-pack=` 填它的直链
+2. **玩家手动**：放进 `.minecraft/resourcepacks/`，在游戏"选项 → 资源包"里启用
+3. **CraftEngine**：解包到 `plugins/CraftEngine/resources/yujing/`，由 CraftEngine 自动下发
+
+配合该资源包使用时的配置：
+
+```yaml
+Countdown:
+  sound:
+    enable: true             # 启用资源包语音
+    vanilla-fallback: true   # enable: false 时是否降级到原版音效；false = 完全静音
+    namespace: "minecraft"   # 与资源包实际命名空间一致
+    tick: "on"               # 逐秒报数开关：非空即启用（值本身不参与播放）
+    tick-delay-seconds: 6.5  # 等预警音播完再开始报数
+    announce:
+      enable: true
+      "1": "minecraft:tag0"  # 烈度 1 → tag0
+      "2": "minecraft:tag1"  # 烈度 2 → tag1
+      "3": "minecraft:tag2"  # 烈度 3-4 → tag2
+      "4": "minecraft:tag2"
+      "5": "minecraft:tag3"  # 烈度 5-6 → tag3
+      "6": "minecraft:tag3"
+      "7": "minecraft:tag4"  # 烈度 7+ → tag4
+    volume: 1.0
+    pitch: 1.0
+```
+
+> 资源包里的中文语音素材取自小米手机地震预警（MIUI），仅用于游戏内演示，不代表官方播报。
 
 ### 腾讯地图 key（可选）
 
