@@ -1,5 +1,7 @@
 # MCEEW
 
+> 本文件是上游 MCEEW 的简体中文 README（同步自 v2.11.0），不包含本 fork 的倒计时与定位增强；本 fork 的说明见 [README.md](README.md)。
+
 [English](README.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 MCEEW 将 Wolfx 提供的地震预警、地震报告和海啸信息带入 Minecraft。可在单个服务器上运行，也可通过代理端向整个群组服发送通知。

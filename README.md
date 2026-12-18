@@ -1,270 +1,185 @@
-# MCEEW
+# MCEEW · 倒计时增强版
 
-[English](README.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
+[上游仓库](https://github.com/TenkyuChimata/MCEEW) · [本 fork Releases](https://github.com/ShiraiFyuya/MCEEW/releases) · [上游配置指南](docs/CONFIGURATION.zh-CN.md) · [上游多语言 README](README.zh-CN.md)
 
-MCEEW brings earthquake early warnings, earthquake reports and tsunami information
-from Wolfx into Minecraft. Run it on a standalone server or send notifications
-across a proxy network.
+在 [TenkyuChimata/MCEEW](https://github.com/TenkyuChimata/MCEEW) **v2.11.0** 的基础上，为 Bukkit 服务器增加按玩家位置计算的 **S 波到达倒计时**，并补上时钟校正与 Velocity 代理统一定位。上游原有功能全部保留。
 
----
+> 倒计时、烈度与预警级别均为估算模拟，仅供游戏/演示用途，不是真实地震预警，不能用于实际防灾避险。
 
-## 本 Fork 新增：玩家 S 波倒计时（地震预警）
+## 本 fork 新增
 
-> 在原版 MCEEW 基础上，为 **Bukkit 服务器**（Spigot/Paper/Folia）增加按玩家位置计算的地震 S 波到达倒计时：
-> 定位玩家 → 按震中距推算 S 波到达时间 → BossBar / Title 显示剩余秒数。
+### S 波倒计时（Bukkit）
 
-### 功能特性
+按玩家 IP 定位 → 计算与震中的距离 → 用分段 S 波速度推算到达时刻 → BossBar 显示剩余秒数，强震时 Title 逐秒刷新，到达时给出提示。
 
-* **按玩家 IP 定位**，S 波到达倒计时（BossBar 进度条 / 强震 Title 每秒刷新）
-* **在线 IP 定位增强（可选）**：腾讯位置服务，精确到区县并返回精确坐标；
-  离线表（ip2region）只到城市级，在线定位失败自动降级，不影响倒计时
-* **烈度衰减估算**：`I = a + b·M + c·ln(水平距离+d)`，按玩家位置算烈度（**与小米手机预警同口径**，
-  默认 a=2.941 b=1.363 c=-1.494 d=7），显示实际估算值不虚高
-* **分级措辞**：烈度 3 有感 / 4 明显 / 5 较强 / 6 强震 / 7 毁灭性，避免小题大做
-* **智能过滤**：距离过滤随震级放宽（M4 → 250km … M10 → 6000km）、低烈度过滤、
-  盲区兜底（近震中立即提示"已到达"）
-* **倒计时声音**：默认用游戏自带音效"滴滴"（无需资源包，触发连响 + 逐秒滴 + 到达强调）；
-  可选资源包中文语音报数（按国标蓝/黄/橙/红 + 逐秒报数），不装资源包也有声
-* **多源支持**：日本 / 四川 / 福建 / 台湾 / 中国国家台网 / 重庆 的 EEW 均可触发
+- **多源支持**：JMA、四川、福建、CWA、CENC、重庆的 EEW 均可触发
+- **烈度估算**：`I = a + b·M + c·ln(水平距离 + d)`，默认采用小米手机预警口径（a=2.941 b=1.363 c=-1.494 d=7），按玩家位置计算
+- **过滤**：最小震级、最小烈度、基础最大距离，距离随震级放宽（M4 → 250 km … M10 → 6000 km）
+- **盲区处理**：预计到达时刻已经过去时不发倒计时，直接提示"已到达"
+- **音效**：默认用原版音效"滴滴"（无需资源包）；可选资源包中文语音报数，不装资源包也有声
+- **权限**：`mceew.countdown`（默认 true），可用 `Countdown.permission-node` 改节点或留空关闭检查
 
-### 安装
+### 服务器时钟校正
 
-1. 将 `MCEEW-x.y.z.jar` 放入 `plugins/`，启动一次生成配置
-2. 将 [ip2region.xdb](https://github.com/lionsoul2014/ip2region) 放入 `plugins/MCEEW/ip2region.xdb`
-   （离线定位数据源，约 10MB，城市级）
+倒计时依赖服务器时钟。`ClockSync` 用 HTTP `Date` 头加请求往返中点估算服务器与网络的偏差，多次采样取中位数：
 
-### 配置（config.yml → `Countdown` 段）
+- 默认每 6 小时重校一次，可配 `Countdown.clock-sync.interval-hours`
+- 往返超过 2 秒的样本丢弃，偏移钳制在 ±12 小时
+- 同步失败沿用上一次偏移，从未成功则退回系统时钟
+- 偏差达到 1 秒时在日志里输出 warning
+
+### Velocity 代理统一定位
+
+多子服网络里，如果每个子服都开在线定位，每个子服都会向腾讯地图 API 发请求。现在改为**代理统一查一次**，再经插件消息 `mceew:location` 下发给玩家所在子服：
+
+- 代理端 `location` 段配置腾讯 key，玩家连接或切换子服时查一次；同一 IP 并发去重、单线程串行，结果按 IP 缓存（默认 24 小时）
+- 子服 `Countdown.online-location.mode: "proxy"` 后不再发任何腾讯请求（加入预取、`fallback-location` 的 IP 预取全部跳过），只接收代理下发的定位
+- 代理未启用或查询失败时，子服自动退回内置 ip2region 离线库
+
+## 上游功能（v2.11.0）
+
+- 多源地震预警：JMA（预报/警报）、四川、福建、CWA、CENC、重庆
+- 地震信息查询（JMA / CENC）与 JMA 海啸、特殊地震信息
+- 每个数据源可配置最低震度/烈度
+- 精简的聊天通知，新增坐标、地区摘要、发布时间、预警编号等占位符
+- 震度 Boss 栏（Spigot / Paper / Folia / Velocity），默认显示 30 秒、每人最多 3 条
+- 通知渠道开关（聊天、标题、音效、Boss 栏）与权限控制
+- 界面与配置注释多语言：`en` / `ja` / `zh-CN` / `zh-TW`
+
+## 平台与要求
+
+| 平台 | 构建产物 | Java | 本 fork 能力 |
+| --- | --- | --- | --- |
+| Spigot / Paper 1.13.2+、Folia 1.19.4+ | `MCEEW-<版本>.jar` | 11+ | 上游通知 + **倒计时** + 本地/代理定位 |
+| Velocity 3.4.x / 3.5.x / 4.x | `MCEEW-Velocity-<版本>.jar` | 17+ / 21+ / 25+ | 上游通知 + **代理端统一定位** |
+| BungeeCord / Waterfall 1.21 | `MCEEW-BungeeCord-<版本>.jar` | 11+ | 上游通知（无倒计时与定位桥） |
+
+任务调度要求更高的 Java 版本时，以服务端/代理端的要求为准。Velocity 的 Boss 栏需要 Minecraft Java 版 1.9+，音效需要 1.19.3+。
+
+从[本 fork 的 Releases](https://github.com/ShiraiFyuya/MCEEW/releases) 下载 JAR（倒计时构建的附件名通常带 `-countdown` 后缀；暂未发布的平台可按下方「构建」自行打包）。上游发布页的 JAR 不含本 fork 的新增功能。
+
+## 安装
+
+### 单服（Bukkit）
+
+1. 停止服务器，把 Bukkit 版 JAR 放进 `plugins/`
+2. 启动一次，生成 `plugins/MCEEW/config.yml`
+3. 倒计时默认开启（`Countdown.enable: true`）；ip2region 离线库与城市坐标已内置在 JAR 中，无需手动放文件
+4. 修改配置后执行 `/eew reload`
+
+### 群组服（Velocity + 多个子服）
+
+1. **代理端**安装 `MCEEW-Velocity-<版本>.jar`：负责群组地震通知，并在 `location` 段填写腾讯 key 统一定位下发
+2. **每个子服**安装 `MCEEW-<版本>.jar`：负责倒计时，设置 `Countdown.online-location.mode: "proxy"`，本服不需要也不使用 key
+3. 子服需要接通实时地震报文才能触发倒计时。若代理已经发送通知，请在子服把 `Action` 下的 `broadcast`、`list_broadcast`、`title`、`alert`、`bossbar`、`jma`、`cenc` 全部关掉，避免与代理重复通知
+4. 重启或执行 `/eew reload`
+
+> 推荐拓扑：**代理负责通知与定位，子服只负责倒计时**。两侧都需要是本 fork 的同版本构建，`mceew:location` 插件消息才能互通。
+
+### 从旧版本升级
+
+- 从上游 **2.10.0** 升级：Bukkit 会自动把配置从版本 10 迁移到 11，原文件备份为 `config.yml.v10.bak`；本 fork 的 `Countdown` 段保持不变
+- 从本 fork 2.9.x 升级：沿用相同的迁移逻辑
+
+## 倒计时配置
+
+完整注释见 `config.yml` 的 `Countdown` 段。常用项：
 
 ```yaml
 Countdown:
-  enable: true                    # 总开关（默认 true，新装即生效）
-  min-magnitude: 4.0              # 低于该震级不提醒
-  min-intensity: 1.0              # 玩家位置预估烈度低于该值不提醒
-  max-distance-km: 500            # 基础最大提醒距离
-  max-distance-by-magnitude:      # 距离随震级放宽
+  enable: true
+  permission-node: "mceew.countdown"   # 留空 = 不检查权限
+  clock-sync:
+    enable: true
+    interval-hours: 6
+    urls: ["https://www.baidu.com", "https://api.wolfx.jp"]
+  min-magnitude: 4.0
+  min-intensity: 1.0
+  max-distance-km: 500
+  max-distance-by-magnitude:
     - "4.0: 250"
     - "10.0: 6000"
-  s-wave-speed:                   # S 波分段速度模型 (km/s)
+  s-wave-speed:                       # 按震源距(km)分段的 S 波速度 (km/s)
     - "0-50: 3.6"
     - "300-10000: 4.5"
-  intensity-attenuation:          # 烈度衰减系数
+  intensity-attenuation:
     enable: true
-    a: 3.0
-    b: 1.5
-    c: -2.058
-    d: 10
-  ip-db-path: "plugins/MCEEW/ip2region.xdb"
-  # 兜底位置（玩家定位不到时，如内网/局域网玩家）。三种格式任选：
-  #   "城市名"（如 成都市）、"纬度,经度"（如 30.67,104.06）、
-  #   "IP地址"（如 117.189.5.195，按该 IP 的在线/离线定位结果兜底，内网玩家即按服务器出口位置算）
-  fallback-location: ""
-  online-location:                # 在线 IP 定位增强（可选）
-    enable: false
+    a: 2.941
+    b: 1.363
+    c: -1.494
+    d: 7
+  ip-db-path: "plugins/MCEEW/ip2region.xdb"   # 外部文件不存在时使用 JAR 内置副本
+  online-location:
+    enable: false                     # local 模式下的腾讯在线定位
+    mode: "local"                     # local = 本服请求；proxy = 只接收 Velocity 下发的定位
     provider: "tencent"
-    key: ""                       # 腾讯位置服务 WebServiceAPI key
-    sk: ""                        # 签名密钥（控制台"密钥管理"），带 sk 自动计算 sig
-    cache-hours: 24               # 每 IP 缓存小时数（同 IP 一天只查一次）
-  bossbar:                        # 文案/颜色/到达提示等，见 config.yml 内注释
-    # ...
+    key: ""
+    sk: ""                            # 新版 key 的签名密钥，可留空
+    cache-hours: 24
+  fallback-location: ""               # 定位失败时的兜底（城市名 / 纬度,经度 / IP）
 ```
 
-**腾讯 key 申请**：https://lbs.qq.com/ → 控制台 → 应用管理 → 创建应用 → 添加 WebServiceAPI。
-个人开发者配额约 6000 次/天（各接口独立），本插件用量为"玩家数/天"，远低于配额；
-配额满或失败时自动降级离线表，倒计时功能不受影响。
+### 定位顺序
 
-### 倒计时声音
+1. 代理下发的定位缓存（proxy 模式）
+2. 在线定位缓存（local 模式）
+3. 内置 ip2region 离线库 + 城市坐标表
+4. `fallback-location`
 
-两种模式（`Countdown.sound.enable` 切换）：
+### 音效
 
-* **`enable: false`（默认）— 游戏自带音效"滴滴"，无需任何资源包**：触发时按烈度用原版音效
-  连响（蓝 2 声 / 黄 3 声 / 橙 4 声 / 红 5 声），随后**每秒一声"滴"**，到达再强调一次。
-  默认用 `block.note_block.pling`（音符盒叮声），可换 `vanilla-tick-key` / `vanilla-announce-key`
-  改成任意原版音效（如 `ui.button.click`）。设 `vanilla-fallback: false` 恢复完全静音。
-* **`enable: true` — 中文语音报数**：需玩家应用自定义资源包（见下），触发按烈度播国标
-  蓝/黄/橙/红预警音（烈度 <3 蓝 / 3-4 黄 / 5-6 橙 / 7+ 红），预警音播完后**逐秒中文报数**。
-  语音素材（数字 1~10、间隔音、预警音）随 `MCEEW-yujing-sounds` 资源包提供（Release 附件）。
+- `Countdown.sound.enable: false`（默认）：原版音效"滴滴"，触发时按烈度连响，随后每秒一声，到达再强调
+- `enable: true`：需要配套资源包，触发时播报警音，之后逐秒中文报数；命名空间与事件名可在配置里修改
 
-```yaml
-Countdown:
-  sound:                    # 倒计时声音
-    enable: false           # false=原版"滴滴"(无需资源包)  true=资源包中文语音
-    vanilla-fallback: true  # enable:false 时的原版降级总开关; false=完全静音
-    vanilla-tick-key: "minecraft:block.note_block.pling"     # 逐秒"滴"声
-    vanilla-announce-key: "minecraft:block.note_block.pling" # 触发/到达预警音(按烈度连响)
-    namespace: "yujing"     # 数字/间隔音事件的命名空间（换资源包改这里）
-    tick: "yujing:tick"     # 逐秒中文报数开关：非空启用，留空 = 只播预警音
-    tick-delay-seconds: 6.5 # 报数延迟：等预警音播完再开始（秒）
-    announce:               # 触发时按烈度播放的预警音（资源包需含 tag0~tag4）
-      enable: false
-      "1": "yujing:tag0"    # 烈度1
-      "3": "yujing:tag2"    # 烈度3-4
-      "5": "yujing:tag3"    # 烈度5-6
-      "7": "yujing:tag4"    # 烈度7+
-    volume: 1.0
-    pitch: 1.0
-```
+### 腾讯地图 key（可选）
 
-**资源包安装（二选一）**：
+申请地址：<https://lbs.qq.com/> → 控制台 → 应用管理 → 创建应用 → 添加 WebServiceAPI。配额以腾讯控制台为准；失败或超限时自动降级到离线定位，倒计时不受影响。多子服网络请只在代理端填写 key。
 
-1. **CraftEngine 服务器**：把资源包作为 CE 包放入 `plugins/CraftEngine/resources/yujing/`
-   （`pack.yml` + `configuration/sounds.yml` + `resourcepack/assets/minecraft/sounds/*.ogg`），
-   重启后 CE 自动下发；
-2. **普通服务器/手动**：把 `MCEEW-yujing-sounds-v1.0.zip` 放进服务器资源包目录或
-   玩家 `.minecraft/resourcepacks/` 手动加载（结构为标准原版资源包）。
+## 命令与权限
 
-> 注：资源包的声音事件（`one~ten`/`non`/`di`/`didi`/`tag0~tag4`）由插件用
-> `namespace:事件` 播放，命名空间与资源包一致即可，配置里可随时换。
+`/mceew` 是 `/eew` 的别名，玩家默认接收通知。
 
-### 新命令（OP）
-
-| 命令 | 说明 |
-|---|---|
-| `/eew test region <省> [市] [区] <震级> [玩家名]` | 在指定地点模拟地震（如 `/eew test region 贵州省 贵阳市 开阳县 8.0`）。**末尾加玩家名则只发倒计时给该玩家，且跳过全局广播**（如 `... 8.0 Steve`） |
-| `/eew test ip <ip>` | 调试在线 IP 定位，显示该 IP 的定位结果（如 `/eew test ip 117.189.5.195`） |
-| `/eew test yibin77` | 动态时间的宜宾 M7.7 模拟（保证倒计时为正） |
-| `/eew test cenc / cq / sc / ...` | 原版各源测试（全部在线玩家） |
-
-### 定位优先级与工作机制
-
-1. 玩家加入时**异步预取**在线 IP 定位（私有 IP 跳过，不浪费调用）
-2. EEW 到达时按 `玩家在线定位缓存 → 离线表 → fallback(在线缓存 → 离线解析)` 取坐标
-3. 震源距 = √(水平距离² + 深度²)，S 波到达时间 = 震源距 ÷ 分段速度
-4. 烈度按衰减公式估算；本地烈度 ≥ 阈值（默认 3）走强震 Title（每秒刷新），否则走 BossBar
-
-### 注意事项
-
-* 倒计时依赖服务器时钟：`ETA = 发震时间 + 传播时间 − 服务器时钟`，请确保服务器开启 NTP 对时
-* 与 CraftEngine 等发包拦截插件共存时，请先实测 Title/BossBar 是否被拦截
-* 配置会被 MCEEW 自动规范化重写：改坏 YAML 会被"自动修复"并重置字段，
-  改完务必确认 `Countdown.enable` 仍为 `true`
-* 烈度衰减采用小米手机地震预警同口径公式（逆向自 MIUI 安全中心 CalcCountdown），播报分级按国家标准；游戏内提示够用，不等于官方正式播报
-
-
-### 免责声明
-
-* **仅供游戏娱乐**：本插件的倒计时、烈度、预警等级均为估算模拟（衰减公式/分级口径参考
-  小米手机地震预警与国家标准的近似复刻），**不是真实的地震预警服务**，不能用于实际防灾避险。
-* **数据源**：地震信息来自 Wolfx 等第三方聚合接口（见上"API Source"），不保证实时性、
-  完整性与准确性；IP 定位使用腾讯位置服务及 ip2region/GeoNames 数据，存在误差。
-  GeoNames 数据遵循 CC BY 4.0（© GeoNames contributors，https://www.geonames.org/），
-  ip2region 遵循 Apache-2.0（https://github.com/lionsoul2014/ip2region）。
-* **安全提醒**：如身处真实地震高风险区域，请以官方渠道（国家地震台网、手机系统地震预警等）
-  为准，本插件**不能**替代任何真实预警手段。
-* **使用风险**：本插件按"现状"提供，作者不对因使用造成的任何损失负责。生产服务器部署前请
-  自行测试（建议先用 `/eew test region ... <玩家名>` 定向验证）。
-* **上游与许可**：基于 TenkyuChimata/MCEEW（GPL-3.0）fork；本 fork 修改遵循原项目开源许可。
-
-
----
-
-## Features
-
-- **Earthquake early warnings** from JMA (forecasts and warnings), Sichuan, Fujian, CWA, CENC and Chongqing. CWA delivery depends on availability from Wolfx.
-- **Earthquake information** from JMA and CENC. Players can read reports in chat or look up the latest one, including JMA's observed shaking and CENC's automatic or reviewed determination.
-- **JMA tsunami information** with warnings, advisories, area changes and observations. **JMA special earthquake information** covers Nankai Trough and Hokkaido–Sanriku bulletins.
-- **Minimum intensity** for seven feeds. Choose the minimum predicted, observed or reference intensity for each feed that supplies it. All thresholds are off by default.
-- **Compact chat** puts the source, status and maximum shaking first. Typical reports use six to eight lines, with directional coordinates, local times and a short summary of affected areas or official comments when available.
-- **Boss bars** on Spigot, Paper, Folia and Velocity show maximum predicted, observed or reference shaking. Each update refreshes the same bar. The defaults are 30 seconds and up to three bars per player.
-- **Delivery controls** for chat, titles, sounds and boss bars. All supported channels start enabled. Use permissions and, on proxies, backend servers or groups to choose recipients.
-- **Interface language** for command help, menus, queries, feedback and configuration comments. Choose English, Japanese, Simplified Chinese or Traditional Chinese. Notifications and official bulletins keep their original languages.
-
-In-game notifications depend on the upstream feed and the server connection.
-For emergency decisions, follow official warnings and local evacuation instructions.
-[Wolfx data usage notes](https://wolfx.jp/en/docs/open-api)
-
-## Downloads and requirements
-
-Choose the JAR for the host that will send notifications.
-[GitHub Releases](https://github.com/TenkyuChimata/MCEEW/releases) · [Modrinth](https://modrinth.com/plugin/mceew) · [SpigotMC (Bukkit edition)](https://www.spigotmc.org/resources/mceew-earthquake-early-warning.104549/)
-
-| Platform | Release JAR | Java | Available channels |
-| --- | --- | --- | --- |
-| Spigot or Paper 1.13.2+, Folia 1.19.4+ | `MCEEW-2.11.0.jar` | 11+ for the plugin | Chat, title, sound, boss bar |
-| Velocity 3.4.x, 3.5.x or 4.x | `MCEEW-Velocity-2.11.0.jar` | 17+ for 3.4.x, 21+ for 3.5.x, 25+ for 4.x | Chat, title, sound, boss bar |
-| BungeeCord or the final Waterfall 1.21 release | `MCEEW-BungeeCord-2.11.0.jar` | 11+ for the plugin | Chat, title |
-
-Use the Java version required by your server or proxy if it is higher. Velocity
-boss bars require Java Edition 1.9 or newer. Velocity sound requires Java Edition
-1.19.3 or newer and a connection to a backend server.
-
-## Installation and upgrade
-
-1. Stop the server or proxy. Place the matching JAR in its `plugins/` directory, replacing the old JAR on upgrade. **For network-wide alerts, install MCEEW on the proxy only.** A second copy on a backend can send duplicate notifications.
-2. Start the host. The configuration file is `plugins/MCEEW/config.yml` on Bukkit and BungeeCord/Waterfall, or `plugins/mceew/config.yml` on Velocity.
-3. Choose your sources and notification settings. Leave [`language: auto`](docs/CONFIGURATION.md#language) to use the JVM locale with English as the fallback, or set `language` to `en`, `ja`, `zh-CN` or `zh-TW`.
-4. Run `/eew reload` to apply changes. Use `/eew info jma` to read the latest report or `/eew test alert` to send players a marked example.
-
-**Upgrading from 2.10.0.** Bukkit saves `config.yml.v10.bak` and migrates
-the file from version 10 to 11. Velocity and BungeeCord/Waterfall keep version 1.
-All editions add `language: auto` and preserve custom templates.
-
-Boss bars are enabled on upgrade, even with chat muted. To turn them off by
-default, set `bossbar: false` under `Action` on Bukkit or under `defaults`
-inside `notifications` on Velocity. Check any Velocity source and backend
-overrides too. See the [configuration examples](docs/CONFIGURATION.md#boss-bars).
-
-## Commands and permissions
-
-`/mceew` is an alias for `/eew`. Players receive notifications by default.
-
-| Command | Who can use it | What it does |
+| 命令 | 可用对象 | 作用 |
 | --- | --- | --- |
-| `/eew` | Everyone | Shows the plugin version and command help |
-| `/eew info jma`, `/eew info cenc` | Everyone | Shows the latest earthquake report from that source |
-| `/eew info tsunami` | Everyone | Shows the tsunami status and affected coasts, or tells you when current information is unavailable |
-| `/eew info special [product]` | Everyone | Lists dated special earthquake bulletins. Add a product code to read its official text |
-| `/eew test <source>` | Admins | Sends a marked example to players. Use `/eew test` to list the available examples |
-| `/eew reload` | Admins | Applies changes to `config.yml` |
+| `/eew` | 所有人 | 显示版本与帮助 |
+| `/eew info jma`、`/eew info cenc` | 所有人 | 查看最新地震报告 |
+| `/eew info tsunami` | 所有人 | 查看海啸状态 |
+| `/eew info special [product]` | 所有人 | 查看特别地震信息 |
+| `/eew test <source>` | 管理员 | 发送带测试标记的示例通知（不触发倒计时） |
+| `/eew reload` | 管理员 | 应用配置修改 |
 
-Use the console or an operator account for test and reload on Bukkit. Grant
-`mceew.admin` to proxy administrators. The configuration guide lists the
-per-source notification permissions and proxy targeting rules.
+| 权限 | 默认 | 说明 |
+| --- | --- | --- |
+| `mceew.countdown` | true | 接收倒计时（BossBar / Title / 音效） |
+| `mceew.notify.*` | true | 上游各数据源通知权限，见[配置指南](docs/CONFIGURATION.zh-CN.md) |
+| `mceew.admin` | op | 代理端管理员 |
 
-## Screenshots
+## 截图
 
-These Minecraft Java 1.21.11 screenshots show local replays of Wolfx reports
-in a single-player demo world with the chat window closed. The colored bar
-shows shaking on the named source’s scale. Its length stays steady between
-updates. Select a screenshot to see it at full size.
-
-| JMA early warning | CENC earthquake information |
+| JMA 紧急地震速报 | CENC 地震信息 |
 | --- | --- |
-| [![JMA final warning with the predicted maximum of 7, a summary of warning areas and coordinates](docs/screenshots/jma-eew.png)](docs/screenshots/jma-eew.png) | [![Reviewed CENC report with reference intensity 5 and separate origin and issue times](docs/screenshots/cenc-earthquake-information.png)](docs/screenshots/cenc-earthquake-information.png) |
+| [![JMA 最终报，最大预测震度 7，带预警区域摘要与坐标](docs/screenshots/jma-eew.png)](docs/screenshots/jma-eew.png) | [![CENC 正式测定报告，参考烈度 5，发震与发布时间分开显示](docs/screenshots/cenc-earthquake-information.png)](docs/screenshots/cenc-earthquake-information.png) |
 
-<details>
-<summary>Other warnings, observations and special bulletins</summary>
+更多截图见[上游仓库](https://github.com/TenkyuChimata/MCEEW#screenshots)。
 
-| Sichuan early warning | Chongqing early warning |
-| --- | --- |
-| [![Sichuan warning with predicted intensity 6 and no depth estimate](docs/screenshots/sichuan-eew.png)](docs/screenshots/sichuan-eew.png) | [![Chongqing warning with predicted intensity 6, depth and coordinates](docs/screenshots/chongqing-eew.png)](docs/screenshots/chongqing-eew.png) |
+## 数据来源与声明
 
-| Fujian early warning | CWA early warning |
-| --- | --- |
-| [![Fujian magnitude 3.1 warning without an intensity bar](docs/screenshots/fujian-eew.png)](docs/screenshots/fujian-eew.png) | [![CWA warning with predicted intensity 2 and the warning ID](docs/screenshots/cwa-eew.png)](docs/screenshots/cwa-eew.png) |
+- 地震数据来自 [Wolfx](https://wolfx.jp/) 等第三方聚合接口，不保证实时性与准确性
+- IP 定位：腾讯位置服务、[ip2region](https://github.com/lionsoul2014/ip2region)（Apache-2.0）、GeoNames（CC BY 4.0）
+- 烈度衰减公式参考小米手机地震预警的公开口径，播报分级按国家标准近似，非官方实现
 
-| CENC early warning | JMA earthquake information |
-| --- | --- |
-| [![CENC early warning with predicted intensity 6 and magnitude 4.4](docs/screenshots/cenc-eew.png)](docs/screenshots/cenc-eew.png) | [![JMA report of observed shindo 1 with the official tsunami comment](docs/screenshots/jma-earthquake-information.png)](docs/screenshots/jma-earthquake-information.png) |
+## 构建
 
-| JMA tsunami warning | JMA special earthquake information |
-| --- | --- |
-| [![Tsunami warning naming affected coasts with forecast height and first wave time](docs/screenshots/jma-tsunami.png)](docs/screenshots/jma-tsunami.png) | [![Routine Nankai Trough explanation with the command for the full bulletin](docs/screenshots/jma-special-earthquake.png)](docs/screenshots/jma-special-earthquake.png) |
+需要 JDK 21+ 与 Maven，在仓库根目录执行：
 
-</details>
+```bash
+mvn clean package
+```
 
-## bStats
+各平台产物位于对应模块的 `target/` 目录（`mceew-bukkit/target/MCEEW-<版本>.jar`、`mceew-velocity/target/MCEEW-Velocity-<版本>.jar`、`mceew-bungeecord/target/MCEEW-BungeeCord-<版本>.jar`）。
 
-[![Bukkit usage](https://bstats.org/signatures/bukkit/MCEEW.svg)](https://bstats.org/plugin/bukkit/MCEEW/17261)
+## 许可与致谢
 
-[![Velocity usage](https://bstats.org/signatures/velocity/MCEEW.svg)](https://bstats.org/plugin/velocity/MCEEW/33363)
-
-[![BungeeCord and Waterfall usage](https://bstats.org/signatures/bungeecord/MCEEW.svg)](https://bstats.org/plugin/bungeecord/MCEEW/33371)
-
-## Building
-
-With Maven and JDK 25, run `mvn clean verify` from the repository root. The
-release JARs are in each platform module's `target/` directory.
-
-## License
-
-[GNU General Public License v3.0](LICENSE)
+- 本项目基于 [TenkyuChimata/MCEEW](https://github.com/TenkyuChimata/MCEEW)，遵循 [GNU General Public License v3.0](LICENSE)
+- 感谢上游作者与贡献者，以及 Wolfx 提供的地震数据接口
+- 倒计时功能由本 fork 维护

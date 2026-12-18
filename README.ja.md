@@ -1,5 +1,7 @@
 # MCEEW
 
+> このファイルは上流 MCEEW の日本語 README（v2.11.0 同期）で、本フォークのカウントダウン機能などは含みません。フォークの説明は [README.md](README.md) を参照してください。
+
 [English](README.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 MCEEW は、Wolfx が提供する緊急地震速報や地震情報、津波情報を Minecraft に配信するプラグインです。
