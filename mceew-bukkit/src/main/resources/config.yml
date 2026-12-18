@@ -400,20 +400,15 @@ Countdown:
     vanilla-tick-key: "minecraft:block.note_block.pling"
     # 降级用触发/到达预警音(原版音效 key), 按烈度连响次数区分 (蓝2 黄3 橙4 红5 声)
     vanilla-announce-key: "minecraft:block.note_block.pling"
-    # 数字/间隔音事件的命名空间，可写一个或多个（列表）：
-    #   yujing    = CraftEngine 资源包（yujing:one 等）
-    #   minecraft = 普通资源包（Release 附件 MCEEW-yujing-sounds-v1.0.zip，minecraft:one 等）
-    # 插件会对每个事件尝试所有候选命名空间（并始终包含上面两个），客户端装了哪个包就响哪个；
-    # 同时装了两个包会各响一次。不装资源包就保持 enable: false
-    namespace:
-      - "yujing"
-      - "minecraft"
+    # 数字/间隔音事件的命名空间(对应资源包的命名空间), 不装资源包就保持 enable: false
+    # CraftEngine 资源包用 yujing（yujing:one 等）；Release 附件 MCEEW-yujing-sounds-v1.0.zip
+    # 是 minecraft 命名空间的普通资源包，用那份时这里改成 "minecraft"（announce 下也改成 minecraft:tagN）
+    namespace: "yujing"
     # 逐秒中文报数开关: 非空启用(资源包需含 one~ten/di/didi/non), 留空 = 只播 announce 不报数
     tick: "yujing:tick"
     # 报数延迟: 等预警音播完再开始（秒）。0 = 触发即报
     tick-delay-seconds: 6.5
     # 触发时按玩家位置烈度播放的预警播报音（资源包需含 tag0~tag4）
-    # 这里的事件名只需写一份，命名空间会按上面的候选列表自动展开（yujing:tag0 与 minecraft:tag0 都会尝试）
     announce:
       enable: false
       # 预警音素材按小米 getAlertRaw: 烈度1→tag0, 2→tag1, 3-4→tag2, 5-6→tag3, 7+→tag4
