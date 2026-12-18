@@ -137,37 +137,37 @@ Countdown:
 
 `enable: false` 时由 `vanilla-fallback` 决定是否降级到原版音效，设成 `false` 就是完全静音。
 
-**可选资源包 `MCEEW-yujing-sounds-v1.0.zip`**
+**可选资源包 `MCEEW-yujing-sounds-v1.1.zip`**
 
-- 下载：[Releases · v2.9.1-countdown](https://github.com/ShiraiFyuya/MCEEW/releases/download/v2.9.1-countdown/MCEEW-yujing-sounds-v1.0.zip)（约 310 KB）
+- 下载：[Releases · v2.10.0-countdown](https://github.com/ShiraiFyuya/MCEEW/releases/download/v2.10.0-countdown/MCEEW-yujing-sounds-v1.1.zip)（约 310 KB）
 - 内容：数字 `one` ~ `ten`、间隔音 `di` / `didi` / `non`、预警音 `tag0` ~ `tag4`，共 19 个音效（另含 `wu`）
-- **命名空间**：CraftEngine 资源包里的 `yujing:one` 等事件使用 `yujing` 命名空间，与配置默认值 `namespace: "yujing"` 一致，无需改动；Release 附件里的这份普通资源包注册在 `minecraft` 命名空间（`assets/minecraft/sounds.json`），直接使用时按下方示例把 `namespace` 与 `announce` 的键改成 `minecraft:`
+- **命名空间**：与 CraftEngine 包一致，事件注册在 `yujing` 命名空间（`assets/yujing/sounds.json`，`yujing:one` 等），配置默认 `namespace: "yujing"` 直接可用。旧版 v1.0 zip 注册在 `minecraft` 命名空间，继续用的话把 `namespace` 和 `announce` 键改成 `minecraft:` 即可
 
 安装方式（任选其一）：
 
 1. **服务器资源包**：把 zip 放到服务器资源包目录，在 `server.properties` 的 `resource-pack=` 填它的直链
 2. **玩家手动**：放进 `.minecraft/resourcepacks/`，在游戏"选项 → 资源包"里启用
-3. **CraftEngine**：作为 CE 资源包放到 `plugins/CraftEngine/resources/yujing/`，由 CraftEngine 自动下发（此时保持默认的 `namespace: "yujing"`）
+3. **CraftEngine**：作为 CE 资源包放到 `plugins/CraftEngine/resources/yujing/`，由 CraftEngine 自动下发
 
-使用 Release 附件普通资源包时的配置（CraftEngine 包保持默认：`namespace: "yujing"`，`announce` 用 `yujing:tag0` ~ `yujing:tag4` 即可）：
+CE 包与新版普通资源包用同一份配置：
 
 ```yaml
 Countdown:
   sound:
     enable: true             # 启用资源包语音
     vanilla-fallback: true   # enable: false 时是否降级到原版音效；false = 完全静音
-    namespace: "minecraft"   # 与资源包实际命名空间一致
+    namespace: "yujing"      # 两种包都用 yujing（旧版 v1.0 zip 才需要 minecraft）
     tick: "on"               # 逐秒报数开关：非空即启用（值本身不参与播放）
     tick-delay-seconds: 6.5  # 等预警音播完再开始报数
     announce:
       enable: true
-      "1": "minecraft:tag0"  # 烈度 1 → tag0
-      "2": "minecraft:tag1"  # 烈度 2 → tag1
-      "3": "minecraft:tag2"  # 烈度 3-4 → tag2
-      "4": "minecraft:tag2"
-      "5": "minecraft:tag3"  # 烈度 5-6 → tag3
-      "6": "minecraft:tag3"
-      "7": "minecraft:tag4"  # 烈度 7+ → tag4
+      "1": "yujing:tag0"     # 烈度 1 → tag0
+      "2": "yujing:tag1"     # 烈度 2 → tag1
+      "3": "yujing:tag2"     # 烈度 3-4 → tag2
+      "4": "yujing:tag2"
+      "5": "yujing:tag3"     # 烈度 5-6 → tag3
+      "6": "yujing:tag3"
+      "7": "yujing:tag4"     # 烈度 7+ → tag4
     volume: 1.0
     pitch: 1.0
 ```
