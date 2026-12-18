@@ -141,16 +141,16 @@ Countdown:
 
 | 资源包 | 适用 | 下载 |
 | --- | --- | --- |
-| `MCEEW-yujing-sounds-v1.1.zip` | 原版服务器 / 玩家手动 | [Releases · v2.10.0-countdown](https://github.com/ShiraiFyuya/MCEEW/releases/download/v2.10.0-countdown/MCEEW-yujing-sounds-v1.1.zip)（约 310 KB） |
+| `MCEEW-yujing-sounds-v1.2.zip` | 原版服务器 / 玩家手动 | [Releases · v2.10.0-countdown](https://github.com/ShiraiFyuya/MCEEW/releases/download/v2.10.0-countdown/MCEEW-yujing-sounds-v1.2.zip)（约 310 KB） |
 | `MCEEW-yujing-sounds-CE-v2.0.0.zip` | CraftEngine | [Releases · v2.10.0-countdown](https://github.com/ShiraiFyuya/MCEEW/releases/download/v2.10.0-countdown/MCEEW-yujing-sounds-CE-v2.0.0.zip)（约 310 KB） |
 
 - 内容：数字 `one` ~ `ten`、间隔音 `di` / `didi` / `non`、预警音 `tag0` ~ `tag4`，共 19 个音效（另含 `wu`）
-- **命名空间**：统一为 `yujing`（`yujing:one` 等），配置默认 `namespace: "yujing"` 直接可用。旧版 v1.0 zip 注册在 `minecraft` 命名空间，继续用的话把 `namespace` 和 `announce` 键改成 `minecraft:` 即可
+- **命名空间**：统一为 `yujing`（`yujing:one` 等），配置默认 `namespace: "yujing"` 直接可用。旧版 v1.0 zip 注册在 `minecraft` 命名空间，继续用的话把 `namespace` 和 `announce` 键改成 `minecraft:` 即可\n- **兼容性**：v1.2 使用新版 `pack.mcmeta` 写法（`min_format` / `max_format`，覆盖 1.13 ~ 26.4.1 的资源包格式），并修正了 v1.1 的声音路径（`yujing:` 前缀）；v1.1 在 26.4.1 上会显示不兼容/损坏，请换用 v1.2
 
 安装：
 
-1. **服务器资源包**（v1.1 zip）：放到服务器资源包目录，在 `server.properties` 的 `resource-pack=` 填它的直链
-2. **玩家手动**（v1.1 zip）：放进 `.minecraft/resourcepacks/`，在游戏"选项 → 资源包"里启用
+1. **服务器资源包**（v1.2 zip）：放到服务器资源包目录，在 `server.properties` 的 `resource-pack=` 填它的直链
+2. **玩家手动**（v1.2 zip）：放进 `.minecraft/resourcepacks/`，在游戏"选项 → 资源包"里启用
 3. **CraftEngine**（CE zip）：解压到 `plugins/CraftEngine/resources/`（得到 `plugins/CraftEngine/resources/yujing/`，含 `pack.yml` 与 `configuration/sounds.yml`），重载或重启后由 CraftEngine 自动下发
 
 CE 包与新版普通资源包用同一份配置：
