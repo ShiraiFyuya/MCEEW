@@ -135,7 +135,7 @@ Countdown:
 | `false`（默认） | 原版音效"滴滴"：触发时按烈度连响，之后每秒一声，到达再强调 | 否 |
 | `true` | 中文语音：触发时按烈度播预警音，随后逐秒报数 | **是** |
 
-`enable: false` 时由 `vanilla-fallback` 决定是否降级到原版音效，设成 `false` 就是完全静音。
+`enable: false` 时由 `vanilla-fallback` 决定是否降级到原版音效，设成 `false` 就是完全静音。要听资源包中文语音需要**同时**打开 `Countdown.sound.enable: true` 与 `Countdown.sound.announce.enable: true`（两项默认都是 `false`）；改完执行 `/eew reload` 即可生效。
 
 **可选资源包（二选一，事件都在 `yujing` 命名空间）**
 

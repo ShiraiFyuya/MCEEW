@@ -62,7 +62,15 @@ public final class MCEEW extends JavaPlugin implements Listener, org.bukkit.comm
         BukkitConfigurationReloader configurationReloader = new BukkitConfigurationReloader(
                 configManager::prepareConfig,
                 this::reloadConfig,
-                () -> runtime.applyConfiguration(getConfig()),
+                () -> {
+                    runtime.applyConfiguration(getConfig());
+                    // 倒计时模块也随 /eew reload 重新读取配置（之前只在 onEnable 加载一次）
+                    CountdownManager manager = countdownManager;
+                    if (manager != null) {
+                        manager.shutdown();
+                        manager.load();
+                    }
+                },
                 getLogger());
         commandHandler = new BukkitMceewCommand(
                 version, runtime, configurationReloader, webSocketManager::restart);
