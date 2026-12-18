@@ -101,7 +101,9 @@ public final class CountdownManager {
     private long strongRepeatMs;
     // 倒计时声音: 每秒滴答 + 触发时按烈度播报 (资源包自定义音效, 可选)
     private boolean soundEnable;
-    private String soundNamespace; // 数字/间隔音事件命名空间 (如 yujing), 资源包可选
+    private String soundNamespace; // 数字/间隔音事件命名空间（候选列表的第一个，兼容旧逻辑）
+    // 候选命名空间：CE 资源包用 yujing，普通资源包用 minecraft，播放时逐个尝试
+    private java.util.List<String> soundNamespaces = SoundKeys.DEFAULT_NAMESPACES;
     private String tickSound; // 每秒报数开关: 非空才启用逐秒中文报数
     private long tickDelayMs; // 报数延迟(等预警音播完再开始), ms
     private boolean announceEnable;
@@ -251,7 +253,9 @@ public final class CountdownManager {
 
         // 倒计时声音（配合资源包自定义音效，如 CE 资源包 yujing:tick / yujing:red ...）
         soundEnable = plugin.getConfig().getBoolean("Countdown.sound.enable", false);
-        soundNamespace = plugin.getConfig().getString("Countdown.sound.namespace", "yujing");
+        // 命名空间：支持单个字符串或列表；始终同时兼容 CraftEngine 包（yujing）与普通资源包（minecraft）
+        soundNamespaces = SoundKeys.parseNamespaces(plugin.getConfig().get("Countdown.sound.namespace"));
+        soundNamespace = soundNamespaces.get(0);
         tickSound = plugin.getConfig().getString("Countdown.sound.tick", "");
         tickDelayMs = (long) (plugin.getConfig().getDouble("Countdown.sound.tick-delay-seconds", 6.5) * 1000);
         announceEnable = plugin.getConfig().getBoolean("Countdown.sound.announce.enable", false);
@@ -594,8 +598,7 @@ public final class CountdownManager {
             return;
         }
         try {
-            player.playSound(player.getLocation(), key,
-                    org.bukkit.SoundCategory.PLAYERS, soundVolume, soundPitch);
+            playVoice(player, key);
             logger.info("Announce sound: felt " + String.format("%.1f", feltIntensity)
                     + " -> (" + key + ")");
         } catch (Exception e) {
@@ -694,8 +697,7 @@ public final class CountdownManager {
             scheduler.runAsyncDelayed(() -> scheduler.runGlobal(() -> {
                 if (player.isOnline()) {
                     try {
-                        player.playSound(player.getLocation(), key,
-                                org.bukkit.SoundCategory.PLAYERS, soundVolume, soundPitch);
+                        playVoice(player, key);
                     } catch (Exception e) {
                         logger.warning("Arrive tag error: " + e.getMessage());
                     }
@@ -766,7 +768,23 @@ public final class CountdownManager {
     }
 
     private void playVoice(Player player, String key) {
-        player.playSound(player.getLocation(), key, org.bukkit.SoundCategory.PLAYERS, soundVolume, soundPitch);
+        for (String candidate : expandSoundKeys(key)) {
+            try {
+                player.playSound(player.getLocation(), candidate,
+                        org.bukkit.SoundCategory.PLAYERS, soundVolume, soundPitch);
+            } catch (Exception e) {
+                logger.warning("Sound error " + candidate + ": " + e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 把 "ns:事件名" 展开成要播放的候选 key：
+     * CraftEngine 资源包用 yujing，普通资源包用 minecraft，客户端装了哪个包就响哪个；
+     * 未知命名空间的事件在客户端会被忽略，所以可以安全地全部发送。
+     */
+    private java.util.List<String> expandSoundKeys(String key) {
+        return SoundKeys.expand(key, soundNamespaces);
     }
 
     /** 原版音效降级: 播一声"滴"(每秒一次, 无需资源包)。 */
