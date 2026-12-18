@@ -141,15 +141,15 @@ Countdown:
 
 - 下载：[Releases · v2.9.1-countdown](https://github.com/ShiraiFyuya/MCEEW/releases/download/v2.9.1-countdown/MCEEW-yujing-sounds-v1.0.zip)（约 310 KB）
 - 内容：数字 `one` ~ `ten`、间隔音 `di` / `didi` / `non`、预警音 `tag0` ~ `tag4`，共 19 个音效（另含 `wu`）
-- 该包把事件注册在 **`minecraft` 命名空间**（`assets/minecraft/sounds.json`）。直接使用时请按下方示例把 `namespace` 和 `announce` 的键改成 `minecraft:`；也可以把包改到自定义命名空间（例如 `assets/yujing/`）后使用默认的 `yujing`
+- **命名空间**：CraftEngine 资源包里的 `yujing:one` 等事件使用 `yujing` 命名空间，与配置默认值 `namespace: "yujing"` 一致，无需改动；Release 附件里的这份普通资源包注册在 `minecraft` 命名空间（`assets/minecraft/sounds.json`），直接使用时按下方示例把 `namespace` 与 `announce` 的键改成 `minecraft:`
 
 安装方式（任选其一）：
 
 1. **服务器资源包**：把 zip 放到服务器资源包目录，在 `server.properties` 的 `resource-pack=` 填它的直链
 2. **玩家手动**：放进 `.minecraft/resourcepacks/`，在游戏"选项 → 资源包"里启用
-3. **CraftEngine**：解包到 `plugins/CraftEngine/resources/yujing/`，由 CraftEngine 自动下发
+3. **CraftEngine**：作为 CE 资源包放到 `plugins/CraftEngine/resources/yujing/`，由 CraftEngine 自动下发（此时保持默认的 `namespace: "yujing"`）
 
-配合该资源包使用时的配置：
+使用 Release 附件普通资源包时的配置（CraftEngine 包保持默认：`namespace: "yujing"`，`announce` 用 `yujing:tag0` ~ `yujing:tag4` 即可）：
 
 ```yaml
 Countdown:
