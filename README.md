@@ -192,7 +192,7 @@ Countdown:
 | `/eew info jma`、`/eew info cenc` | 所有人 | 查看最新地震报告 |
 | `/eew info tsunami` | 所有人 | 查看海啸状态 |
 | `/eew info special [product]` | 所有人 | 查看特别地震信息 |
-| `/eew test <source>` | 管理员 | 发送带测试标记的示例通知（不触发倒计时） |
+| `/eew test <source>` | 管理员 | 发送带测试标记的示例通知，并触发一次倒计时模拟（发震时间平移到当前时刻） |
 | `/eew reload` | 管理员 | 应用配置修改 |
 
 | 权限 | 默认 | 说明 |

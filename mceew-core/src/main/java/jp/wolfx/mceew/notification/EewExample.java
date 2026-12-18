@@ -56,6 +56,18 @@ public enum EewExample {
 
     public NotificationSource source() { return source; }
 
+    public String latitude() { return latitude; }
+
+    public String longitude() { return longitude; }
+
+    public String region() { return region; }
+
+    public String magnitude() { return magnitude; }
+
+    public String depth() { return depth; }
+
+    public String intensity() { return intensity; }
+
     public boolean isJma() { return this == ALERT || this == FORECAST; }
 
     public NotificationIntent notice(String timeFormat, NotificationProfile profile,

@@ -9,6 +9,9 @@ commands:
   mceew:
 
 permissions:
+  mceew.countdown:
+    description: "Receive the earthquake S-wave countdown"
+    default: true
   mceew.notify.all:
     description: "Receive all EEW notifications"
     default: true

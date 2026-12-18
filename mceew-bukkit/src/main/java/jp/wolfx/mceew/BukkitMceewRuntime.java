@@ -200,6 +200,22 @@ final class BukkitMceewRuntime {
         notificationDispatcher.deliver(example.notice(current.timeFormat, current.profiles.get(example.source()),
                 current.broadcast, current.title, current.alert));
         notificationDispatcher.deliverTestWarning(current.language.text("test.warning"));
+        feedCountdownTest(example);
+    }
+
+    /** /eew test：用示例数据触发一次倒计时模拟（发震时间平移到当前时刻）。 */
+    private void feedCountdownTest(EewExample example) {
+        CountdownManager manager = countdown;
+        if (manager == null) return;
+        String source = countdownSource(example.source());
+        if (source == null) return;
+        manager.onTestEew(source,
+                CountdownManager.parseDoubleSafe(example.latitude(), Double.NaN),
+                CountdownManager.parseDoubleSafe(example.longitude(), Double.NaN),
+                CountdownManager.parseDepthKm(example.depth()),
+                CountdownManager.parseDoubleSafe(example.magnitude(), Double.NaN),
+                CountdownManager.parseDoubleSafe(example.intensity(), -1.0),
+                example.region());
     }
 
     String earthquakeInfo(boolean cenc) {
@@ -209,35 +225,33 @@ final class BukkitMceewRuntime {
                 : value.format(cenc ? current.cencTemplate : current.jmaTemplate, current.timeFormat);
     }
 
+    /** NotificationSource → 倒计时模块使用的 source 名；不支持的来源返回 null。 */
+    private static String countdownSource(NotificationSource source) {
+        switch (source) {
+            case JMA_ALERT:
+            case JMA_FORECAST:
+                return "JMA";
+            case SICHUAN_EEW:
+                return "SICHUAN";
+            case FUJIAN_EEW:
+                return "FUJIAN";
+            case CWA_EEW:
+                return "CWA";
+            case CENC_EEW:
+                return "CENC";
+            case CHONGQING_EEW:
+                return "CHONGQING";
+            default:
+                return null;
+        }
+    }
     /** 把实时 EEW 转成倒计时模块需要的数值；取消报只触发 onCancel。 */
     private void feedCountdown(RealtimeEewEvent event) {
         CountdownManager manager = countdown;
         if (manager == null) return;
 
-        String source;
-        switch (event.notificationSource()) {
-            case JMA_ALERT:
-            case JMA_FORECAST:
-                source = "JMA";
-                break;
-            case SICHUAN_EEW:
-                source = "SICHUAN";
-                break;
-            case FUJIAN_EEW:
-                source = "FUJIAN";
-                break;
-            case CWA_EEW:
-                source = "CWA";
-                break;
-            case CENC_EEW:
-                source = "CENC";
-                break;
-            case CHONGQING_EEW:
-                source = "CHONGQING";
-                break;
-            default:
-                return;
-        }
+        String source = countdownSource(event.notificationSource());
+        if (source == null) return;
         if (event.isCancelled()) {
             manager.onCancel();
             return;
