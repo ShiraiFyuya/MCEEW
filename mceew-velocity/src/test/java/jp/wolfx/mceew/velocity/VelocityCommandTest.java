@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import jp.wolfx.mceew.i18n.Language;
 import jp.wolfx.mceew.notification.NotificationSource;
 import jp.wolfx.mceew.testing.TestWebSocketSupport;
 import net.kyori.adventure.text.Component;
@@ -156,9 +157,14 @@ class VelocityCommandTest {
             assertEquals(playerMessages + 2, player.messages().size(), source);
             assertEquals(titles + 1, player.titles().size(), source);
             assertEquals(sounds + 1, player.sounds().size(), source);
+            assertEquals("fj".equals(source) ? 0 : 1, player.bars().size(), source);
+            if (!player.bars().isEmpty()) {
+                assertTrue(LEGACY.serialize(player.bars().get(0).name()).startsWith("§b【"), source);
+            }
             assertEquals(deniedWarnings + 1, globallyDenied.messages().size(), source);
             assertTrue(globallyDenied.titles().isEmpty(), source);
             assertTrue(globallyDenied.sounds().isEmpty(), source);
+            assertTrue(globallyDenied.bars().isEmpty(), source);
             assertEquals(consoleMessages + 2,
                     harness.environment.consoleMessages().size(), source);
             assertEquals("§eWarning: This is an Earthquake Early Warning test.",
@@ -194,6 +200,7 @@ class VelocityCommandTest {
                 legacy(player.messages()));
         assertTrue(player.titles().isEmpty());
         assertTrue(player.sounds().isEmpty());
+        assertTrue(player.bars().isEmpty());
         assertEquals(2, harness.environment.consoleMessages().size());
 
         harness.command.execute(TestVelocityApi.invocation(
@@ -336,9 +343,33 @@ class VelocityCommandTest {
         replies.clear();
         failedCommand.execute(TestVelocityApi.invocation(admin, "mceew", "info", "cenc"));
         failedCommand.execute(TestVelocityApi.invocation(admin, "mceew", "test", "cq"));
-        assertEquals(List.of(
-                "§c[MCEEW] Operational runtime is unavailable.",
-                "§c[MCEEW] Operational runtime is unavailable."), legacy(replies));
+        String unavailable = Language.resolve("auto").text("velocity.unavailable");
+        assertEquals(List.of(unavailable, unavailable), legacy(replies));
+    }
+
+    @Test
+    void reloadPublishesLanguageWithTheNewRuntimeAndKeepsItOnFailure() throws IOException {
+        CommandHarness harness = commandHarness("language");
+        Path path = temporaryDirectory.resolve("language/config.yml");
+        String initial = Files.readString(path);
+        List<Component> replies = new ArrayList<>();
+        CommandSource admin = TestVelocityApi.commandSource(Set.of(VelocityCommand.ADMIN_PERMISSION), replies);
+        for (Language language : Language.values()) {
+            Files.writeString(path, initial.replace("language: en", "language: " + language.tag()));
+            replies.clear();
+            harness.command.execute(TestVelocityApi.invocation(admin, "eew", "reload"));
+            harness.environment.scheduler().runAll();
+            harness.command.execute(TestVelocityApi.invocation(admin, "eew", "info", "jma"));
+            harness.command.execute(TestVelocityApi.invocation(admin, "eew", "info", "special"));
+            assertEquals(List.of(language.text("reload.success"), language.text("info.empty"),
+                    language.text("special.empty")), legacy(replies));
+        }
+        Files.writeString(path, initial.replace("language: en", "language: ["));
+        replies.clear();
+        harness.command.execute(TestVelocityApi.invocation(admin, "eew", "reload"));
+        harness.environment.scheduler().runAll();
+        assertEquals(List.of(Language.ZH_TW.text("reload.failed")), legacy(replies));
+        assertEquals(1, harness.connector.connectionCount());
     }
 
     private CommandHarness commandHarness(String name) {
@@ -347,14 +378,16 @@ class VelocityCommandTest {
 
     private CommandHarness commandHarness(String name, String configContent) {
         Path data = temporaryDirectory.resolve(name);
-        if (configContent != null) {
-            try {
+        try {
+            if (configContent == null) {
+                writeMinimalConfig(data, true);
+            } else {
                 Files.createDirectories(data);
                 Files.writeString(
                         data.resolve("config.yml"), configContent, StandardCharsets.UTF_8);
-            } catch (IOException error) {
-                throw new IllegalStateException(error);
             }
+        } catch (IOException error) {
+            throw new IllegalStateException(error);
         }
         NotificationTestSupport.Environment environment = new NotificationTestSupport.Environment();
         TestVelocityApi.CapturingLogger logger = TestVelocityApi.logger();
@@ -384,7 +417,7 @@ class VelocityCommandTest {
     }
 
     private static String eqlistDisabledConfig() {
-        return "platform_config_version: 1\n"
+        return "platform_config_version: 1\nlanguage: en\n"
                 + "global: {}\n"
                 + "notifications:\n"
                 + "  sources:\n"
@@ -420,7 +453,7 @@ class VelocityCommandTest {
             throws IOException {
         Files.createDirectories(dataDirectory);
         Files.writeString(dataDirectory.resolve("config.yml"),
-                "platform_config_version: 1\n"
+                "platform_config_version: 1\nlanguage: en\n"
                         + "global:\n"
                         + "  enabled: " + enabled + "\n"
                         + "targets:\n"

@@ -12,6 +12,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.List;
 import java.util.Set;
+import jp.wolfx.mceew.i18n.Language;
 import jp.wolfx.mceew.BungeeMessageProcessor;
 import jp.wolfx.mceew.notification.NotificationSource;
 import jp.wolfx.mceew.testing.TestWebSocketSupport;
@@ -71,6 +72,34 @@ class BungeeNotificationOrchestrationTest {
     }
 
     @Test
+    void sharedRealtimeRenderingRespectsChannelOverridesAndSuppression() {
+        RuntimeFixture fixture = runtimeFixture(BungeeNotificationTestSupport.config()
+                .server("chat", true, false, null, null, null)
+                .server("title", false, true, null, null, null)
+                .server("quiet", false, false, null, null, null)
+                .build());
+        var lobby = fixture.platform.addPlayer("lobby", "lobby");
+        var chat = fixture.platform.addPlayer("chat", "chat");
+        var title = fixture.platform.addPlayer("title", "title");
+        var quiet = fixture.platform.addPlayer("quiet", "quiet");
+        var muted = fixture.platform.addPlayer("muted", "lobby");
+        muted.permission("mceew.suppress.jma.alert", true);
+        var second = fixture.platform.addPlayer("second", "lobby");
+
+        fixture.runtime.processApplicationMessage(freshFixture("jma_eew"));
+        runAll(fixture);
+        assertEquals(1, lobby.chats().size());
+        assertEquals(1, lobby.titles().size());
+        assertSame(lobby.chats().get(0), second.chats().get(0));
+        assertEquals(lobby.chats(), chat.chats());
+        assertTrue(chat.titles().isEmpty());
+        assertTrue(title.chats().isEmpty());
+        assertEquals(1, title.titles().size());
+        assertTrue(quiet.chats().isEmpty() && quiet.titles().isEmpty());
+        assertTrue(muted.chats().isEmpty() && muted.titles().isEmpty());
+    }
+
+    @Test
     void jmaAlertAndForecastUseDistinctProfilesAndSuppressionNodes() {
         RuntimeFixture fixture = runtimeFixture(
                 BungeeNotificationTestSupport.config().build());
@@ -96,6 +125,7 @@ class BungeeNotificationOrchestrationTest {
         BungeeConfigSnapshot disabledSichuan = BungeeNotificationTestSupport.config().build();
         disabledSichuan = new BungeeConfigSnapshot(
                 1,
+                Language.EN,
                 true,
                 new BungeeConfigSnapshot.SourceGates(true, false, true, true, true, true),
                 disabledSichuan.minimumIntensity(),

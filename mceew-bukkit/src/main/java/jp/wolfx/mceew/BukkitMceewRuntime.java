@@ -3,19 +3,18 @@ package jp.wolfx.mceew;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.Objects;
-import java.util.function.Supplier;
 import jp.wolfx.mceew.format.EarthquakeTimeFormatter;
 import jp.wolfx.mceew.format.LegacyTextFormatter;
 import jp.wolfx.mceew.countdown.CountdownManager;
+import jp.wolfx.mceew.i18n.Language;
+import jp.wolfx.mceew.jma.JmaBulletin;
 import jp.wolfx.mceew.message.JmaEewEvent;
 import jp.wolfx.mceew.message.RegionalEewEvent;
 import jp.wolfx.mceew.message.MinimumIntensity;
 import jp.wolfx.mceew.message.RealtimeEewEvent;
 import jp.wolfx.mceew.notification.EewExample;
-import jp.wolfx.mceew.notification.NotificationIntent;
 import jp.wolfx.mceew.notification.NotificationIntentFactory;
 import jp.wolfx.mceew.notification.NotificationProfile;
-import jp.wolfx.mceew.jma.JmaBulletin;
 import jp.wolfx.mceew.notification.NotificationSource;
 import jp.wolfx.mceew.websocket.WebSocketConnectionManager.DelayScheduler;
 import org.bukkit.configuration.ConfigurationSection;
@@ -42,17 +41,35 @@ final class BukkitMceewRuntime {
     }
 
     synchronized void applyConfiguration(FileConfiguration configuration) {
-        settings = new Settings(configuration);
+        Settings next = new Settings(configuration);
+        notificationDispatcher.configureBossBars(configuration.getBoolean("Action.bossbar", true),
+                positiveInteger(configuration, "BossBar.duration_seconds"),
+                positiveInteger(configuration, "BossBar.max_per_player"));
+        settings = next;
         // Bukkit reconnects after reload. The next verified snapshot announces any newly enabled alert.
         if (!settings.policy.bulletinEnabled(NotificationSource.JMA_TSUNAMI)) {
             processor.configureTsunamiNotifications(settings.policy);
         }
     }
 
+    private static int positiveInteger(FileConfiguration config, String path) {
+        if (!config.isInt(path) || config.getInt(path) <= 0) {
+            throw new IllegalArgumentException(path + " must be a positive integer");
+        }
+        return config.getInt(path);
+    }
+
+    Language language() {
+        Settings current = settings;
+        return current == null ? Language.resolve("auto") : current.language;
+    }
+
     private static final class Settings {
+        final Language language;
         final WolfxMessageProcessor.ProcessingPolicy policy;
         final String timeFormat;
         final boolean broadcast;
+        final boolean listBroadcast;
         final boolean title;
         final boolean alert;
         final EnumMap<NotificationSource, BulletinChannels> bulletinChannels = new EnumMap<>(NotificationSource.class);
@@ -63,6 +80,7 @@ final class BukkitMceewRuntime {
         final EnumMap<NotificationSource, NotificationProfile> profiles = new EnumMap<>(NotificationSource.class);
 
         Settings(FileConfiguration config) {
+            language = Language.resolve(config.get("language"));
             timeFormat = Objects.requireNonNull(config.getString("time_format"));
             DateTimeFormatter.ofPattern(timeFormat);
             Object minimums = config.get(MinimumIntensity.CONFIG_KEY, null);
@@ -76,6 +94,7 @@ final class BukkitMceewRuntime {
                     MinimumIntensity.fromConfig(minimums), config.getBoolean("enable_jma_tsunami", true),
                     config.getBoolean("enable_jma_special_eq", true));
             broadcast = config.getBoolean("Action.broadcast");
+            listBroadcast = config.getBoolean("Action.list_broadcast", true);
             title = config.getBoolean("Action.title");
             alert = config.getBoolean("Action.alert");
             jmaList = config.getBoolean("Action.jma");
@@ -138,7 +157,8 @@ final class BukkitMceewRuntime {
     }
 
     String bulletinInformation(NotificationSource source, String product) {
-        return processor.bulletinInformation(source, settings.timeFormat, product);
+        Settings current = settings;
+        return processor.bulletinInformation(source, current.timeFormat, product, current.language);
     }
 
     void deliverBulletin(JmaBulletin bulletin) {
@@ -162,43 +182,30 @@ final class BukkitMceewRuntime {
             RealtimeEewEvent event = result.realtimeEvent();
             NotificationSource source = event.notificationSource();
             feedCountdown(event);
-            Supplier<NotificationIntent> notice = () -> {
-                Settings delivery = settings;
-                return NotificationIntentFactory.fromRealtime(event, delivery.timeFormat, delivery.broadcast,
-                        delivery.title, delivery.alert, delivery.profiles.get(source));
-            };
-            if (event instanceof JmaEewEvent) {
-                notificationDispatcher.deliverJma(notice);
-            } else {
-                notificationDispatcher.deliverRegional(source, notice);
-            }
+            notificationDispatcher.deliver(NotificationIntentFactory.fromRealtime(
+                    event, current.timeFormat, current.broadcast, current.title, current.alert,
+                    current.profiles.get(source)));
         } else if (result.outcome() == WolfxMessageProcessor.Outcome.CACHE_CHANGED) {
             WolfxMessageProcessor.EarthquakeListPresentation list = result.earthquakeList();
             boolean jma = list.source() == NotificationSource.JMA_EARTHQUAKE_LIST;
-            NotificationIntentFactory.earthquakeList(list.source(), true, jma ? current.jmaList : current.cencList,
-                    () -> list.render(jma ? current.jmaTemplate : current.cencTemplate))
-                    .ifPresent(notificationDispatcher::deliverEarthquakeList);
+            if (jma ? current.jmaList : current.cencList) {
+                notificationDispatcher.deliver(NotificationIntentFactory.earthquakeList(
+                        list, current.listBroadcast, jma ? current.jmaTemplate : current.cencTemplate));
+            }
         }
     }
 
-    void eewTest(EewExample example) {
-        Supplier<NotificationIntent> notice = () -> {
-            Settings current = settings;
-            return example.notice(current.timeFormat, current.profiles.get(example.source()),
-                    current.broadcast, current.title, current.alert);
-        };
-        if (example.isJma()) {
-            notificationDispatcher.deliverJma(notice);
-        } else {
-            notificationDispatcher.deliverRegional(example.source(), notice);
-        }
-        notificationDispatcher.deliverTestWarning(EewExample.WARNING);
+    synchronized void eewTest(EewExample example) {
+        Settings current = settings;
+        notificationDispatcher.deliver(example.notice(current.timeFormat, current.profiles.get(example.source()),
+                current.broadcast, current.title, current.alert));
+        notificationDispatcher.deliverTestWarning(current.language.text("test.warning"));
     }
 
     String earthquakeInfo(boolean cenc) {
         Settings current = settings;
         EarthquakeInfoCache.Snapshot value = cenc ? earthquakeInfoCache.getCenc() : earthquakeInfoCache.getJma();
-        return value == null ? EarthquakeInfoCache.NOT_AVAILABLE
+        return value == null ? current.language.text("info.empty")
                 : value.format(cenc ? current.cencTemplate : current.jmaTemplate, current.timeFormat);
     }
 

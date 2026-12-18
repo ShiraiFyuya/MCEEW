@@ -1,6 +1,7 @@
 package jp.wolfx.mceew;
 
 import com.google.gson.JsonObject;
+import jp.wolfx.mceew.i18n.Language;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -33,19 +34,34 @@ class MceewCommandCharacterizationTest {
 
     @Test
     void specialTestCommandMarksBothCompactScreenLinesAndKeepsTheFullChatHeadline() {
-        MceewCharacterizationSupport.Harness harness = MceewCharacterizationSupport.harness();
+        MceewCharacterizationSupport.Harness harness = englishHarness();
         CommandSender admin = MceewCharacterizationSupport.sender(true, new ArrayList<>());
         assertTrue(command(harness, admin, "test", "special"));
         assertEquals("§b【テスト】§r§6臨時情報", harness.player.titles.get(0).title);
         assertEquals("§b【テスト】§r§f南海トラフ　巨大地震注意", harness.player.titles.get(0).subtitle);
-        assertTrue(harness.player.chat.get(0).contains("南海トラフ地震臨時情報（巨大地震注意）　発表"));
+        assertTrue(harness.player.chat.get(0).contains("特別地震情報　発表\n§6南海トラフ地震臨時情報（巨大地震注意）"));
         assertTrue(harness.player.chat.get(0).contains("2024-08-08 19:15:00 JST"));
+    }
+
+    @Test
+    void testCommandsFormatIssueAndOriginTimesWithoutChangingTheRawReportTime() {
+        var config = MceewCharacterizationSupport.defaultConfiguration();
+        config.set("time_format", "HH:mm:ss");
+        for (String source : List.of("Alert", "Fjea", "Cwa")) {
+            config.set("Message." + source + ".broadcast", "%issued_time%|%origin_time%|%report_time%");
+        }
+        var harness = MceewCharacterizationSupport.harness(config);
+        CommandSender sender = MceewCharacterizationSupport.sender(true, new ArrayList<>());
+        for (String key : List.of("alert", "fj", "cwa")) command(harness, sender, "test", key);
+        assertTrue(harness.player.chat.get(0).endsWith("16:14:18|16:10:08|2024/01/01 16:14:18"));
+        assertTrue(harness.player.chat.get(2).endsWith("13:27:40|13:26:28|2024-02-29 13:27:40"));
+        assertTrue(harness.player.chat.get(4).endsWith("07:58:27|07:58:10|2024-04-03 07:58:27"));
     }
 
     @Test
     void eachEewExampleMarksBothScreenLinesAndKeepsTheSourceInChat() {
         for (String key : List.of("alert", "forecast", "sc", "fj", "cwa", "cenc", "cq")) {
-            var harness = MceewCharacterizationSupport.harness();
+            var harness = englishHarness();
             command(harness, MceewCharacterizationSupport.sender(true, new ArrayList<>()), "test", key);
             String marker = key.equals("cwa") ? "【測試】" : List.of("alert", "forecast").contains(key) ? "【テスト】" : "【测试】";
             assertTrue(harness.player.chat.get(0).contains(marker), key);
@@ -56,7 +72,7 @@ class MceewCommandCharacterizationTest {
 
     @Test
     void jmaBulletinsUseIndependentGatesAndRetainReadOnlyHistoryAcrossReload() {
-        MceewCharacterizationSupport.Harness harness = MceewCharacterizationSupport.harness();
+        MceewCharacterizationSupport.Harness harness = englishHarness();
         harness.configuration.set("minimum_intensity.jma_eew", "7");
         harness.configuration.set("enable_jp", false);
         harness.configuration.set("Action.Tsunami.alert", false);
@@ -97,9 +113,39 @@ class MceewCommandCharacterizationTest {
         assertFalse(replies.get(replies.size() - 1).contains("巨大地震注意"));
     }
 
+    private static MceewCharacterizationSupport.Harness englishHarness() {
+        YamlConfiguration configuration = MceewCharacterizationSupport.defaultConfiguration();
+        configuration.set("language", "en");
+        return MceewCharacterizationSupport.harness(configuration);
+    }
+
+    @Test
+    void languageReloadChangesHelpQueriesAndTestWarningButKeepsTemplatesAndSourceMarkers() {
+        var harness = englishHarness();
+        List<String> replies = new ArrayList<>();
+        CommandSender admin = MceewCharacterizationSupport.sender(true, replies);
+        harness.configuration.set("Message.Alert.broadcast", "CUSTOM %region%");
+        for (Language language : Language.values()) {
+            harness.configuration.set("language", language.tag());
+            replies.clear();
+            harness.clearOutput();
+            assertTrue(command(harness, admin, "reload"));
+            assertEquals(List.of(language.text("reload.success")), replies);
+            assertTrue(command(harness, admin));
+            assertTrue(replies.contains("§a[MCEEW] §3/eew§a - " + language.text("help.root")));
+            assertTrue(command(harness, admin, "info", "jma"));
+            assertTrue(replies.contains(language.text("info.empty")));
+            assertTrue(command(harness, admin, "info", "special"));
+            assertTrue(replies.contains(language.text("special.empty")));
+            assertTrue(command(harness, admin, "test", "alert"));
+            assertEquals(List.of("§b【テスト】§rCUSTOM 能登半島沖", language.text("test.warning")),
+                    harness.player.chat);
+        }
+    }
+
     @Test
     void rootInfoAndUnknownCommandsPreserveReturnValuesAndExactReplies() {
-        MceewCharacterizationSupport.Harness harness = MceewCharacterizationSupport.harness();
+        MceewCharacterizationSupport.Harness harness = englishHarness();
         List<String> messages = new ArrayList<>();
         CommandSender sender = MceewCharacterizationSupport.sender(true, messages);
 
@@ -128,14 +174,15 @@ class MceewCommandCharacterizationTest {
 
     @Test
     void infoCommandsReturnUnavailableThenLatestCachedValues() {
-        MceewCharacterizationSupport.Harness harness = MceewCharacterizationSupport.harness();
+        MceewCharacterizationSupport.Harness harness = englishHarness();
         List<String> messages = new ArrayList<>();
         CommandSender sender = MceewCharacterizationSupport.sender(false, messages);
 
         assertTrue(command(harness, sender, "info", "jma"));
         assertTrue(command(harness, sender, "info", "cenc"));
         assertEquals(List.of(
-                EarthquakeInfoCache.NOT_AVAILABLE, EarthquakeInfoCache.NOT_AVAILABLE), messages);
+                "[MCEEW] Earthquake information is not available yet.",
+                "[MCEEW] Earthquake information is not available yet."), messages);
 
         harness.route(MceewCharacterizationSupport.fixture("jma_eqlist").toString());
         harness.route(MceewCharacterizationSupport.fixture("cenc_eqlist").toString());
@@ -192,7 +239,7 @@ class MceewCommandCharacterizationTest {
 
         for (Map.Entry<String, String> entry : permissionByCommand.entrySet()) {
             MceewCharacterizationSupport.Harness harness =
-                    MceewCharacterizationSupport.harness();
+                    englishHarness();
             List<String> replies = new ArrayList<>();
             CommandSender operator = MceewCharacterizationSupport.sender(true, replies);
 
@@ -218,7 +265,7 @@ class MceewCommandCharacterizationTest {
 
     @Test
     void testHelpUnknownAndOperatorGatePreserveCurrentBehavior() {
-        MceewCharacterizationSupport.Harness harness = MceewCharacterizationSupport.harness();
+        MceewCharacterizationSupport.Harness harness = englishHarness();
         List<String> messages = new ArrayList<>();
         CommandSender operator = MceewCharacterizationSupport.sender(true, messages);
         assertTrue(command(harness, operator, "test"));
@@ -246,10 +293,11 @@ class MceewCommandCharacterizationTest {
     @Test
     void successfulReloadPreparesThenLoadsRuntimeAndRestartsWebSocketExactlyOnce()
             throws Exception {
-        MceewCharacterizationSupport.Harness harness = MceewCharacterizationSupport.harness();
+        MceewCharacterizationSupport.Harness harness = englishHarness();
         Path dataDirectory = temporaryDirectory.resolve("success");
         Files.createDirectories(dataDirectory);
         YamlConfiguration reloaded = MceewCharacterizationSupport.defaultConfiguration();
+        reloaded.set("language", "en");
         reloaded.set("enable_sc", false);
         Files.writeString(dataDirectory.resolve("config.yml"), reloaded.saveToString(),
                 StandardCharsets.UTF_8);
@@ -298,7 +346,7 @@ class MceewCommandCharacterizationTest {
 
     @Test
     void failedPreparationKeepsRuntimeAndLoadedConfigAndSkipsRestart() throws Exception {
-        MceewCharacterizationSupport.Harness harness = MceewCharacterizationSupport.harness();
+        MceewCharacterizationSupport.Harness harness = englishHarness();
         Path dataDirectory = temporaryDirectory.resolve("failure");
         Files.createDirectories(dataDirectory);
         YamlConfiguration onDisk = MceewCharacterizationSupport.defaultConfiguration();

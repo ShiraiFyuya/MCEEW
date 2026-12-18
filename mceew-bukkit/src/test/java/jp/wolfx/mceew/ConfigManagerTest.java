@@ -1,5 +1,7 @@
 package jp.wolfx.mceew;
 
+import jp.wolfx.mceew.i18n.Language;
+import jp.wolfx.mceew.testing.ConfigLanguageContract;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -29,17 +31,26 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class ConfigManagerTest {
+class ConfigManagerTest implements ConfigLanguageContract {
     @TempDir
     Path temporaryDirectory;
 
+    @Override
+    public Language loadLanguage(Path directory) throws Exception {
+        Logger logger = Logger.getAnonymousLogger();
+        logger.setUseParentHandlers(false);
+        new ConfigManager(directory, () -> getClass().getResourceAsStream("/config.yml"),
+                logger, new ConfigManager.NioFileAccess()).prepareConfig();
+        return Language.resolve(load(directory.resolve("config.yml")).get("language"));
+    }
+
     @Test
-    void existingV10RepairsMissingFieldsOnceAndKeepsConfiguredTemplates() throws Exception {
+    void existingV11RepairsMissingFieldsOnceAndKeepsConfiguredTemplates() throws Exception {
         FaultFileAccess files = new FaultFileAccess();
         TestContext context = context(files);
         String title = "&c緊急地震速報 (%flag%)";
         writeConfig(context.configPath, config -> {
-            config.set("config-version", 10);
+            config.set("config-version", 11);
             config.set("enable_jma_tsunami", null);
             config.set("Message.SpecialEarthquake", null);
             config.set("minimum_intensity.jma_eew", "5-");
@@ -50,7 +61,7 @@ class ConfigManagerTest {
         ConfigManager.PrepareResult result = context.manager.prepareConfig();
         YamlConfiguration repaired = load(context.configPath);
         assertEquals(ConfigManager.Outcome.REPAIRED, result.outcome());
-        assertArrayEquals(original, Files.readAllBytes(context.dataDirectory.resolve("config.yml.v10.bak")));
+        assertArrayEquals(original, Files.readAllBytes(context.dataDirectory.resolve("config.yml.v11.bak")));
         assertTrue(repaired.getBoolean("enable_jma_tsunami"));
         assertEquals(defaults().getString("Message.SpecialEarthquake.title"),
                 repaired.getString("Message.SpecialEarthquake.title"));
@@ -73,6 +84,10 @@ class ConfigManagerTest {
 
         assertEquals(ConfigManager.Outcome.CREATED, result.outcome());
         assertEquals(ConfigManager.CURRENT_CONFIG_VERSION, config.getInt("config-version"));
+        assertTrue(config.getBoolean("Action.bossbar"));
+        assertTrue(config.getBoolean("Action.list_broadcast"));
+        assertEquals(30, config.getInt("BossBar.duration_seconds"));
+        assertEquals(3, config.getInt("BossBar.max_per_player"));
         assertTrue(config.isBoolean("enable_cq"));
         assertTrue(config.isString("Message.Chongqing.broadcast"));
         assertTrue(config.isString("Message.Chongqing.title"));
@@ -225,6 +240,22 @@ class ConfigManagerTest {
     }
 
     @Test
+    void invalidTaggedNumberFailsReloadWithoutResettingTheConfiguration() throws Exception {
+        TestContext context = context(new FaultFileAccess());
+        Files.createDirectories(context.dataDirectory);
+        String invalid = "config-version: 11\nBossBar:\n  duration_seconds: !!int 30s\n";
+        Files.writeString(context.configPath, invalid);
+        Logger logger = Logger.getAnonymousLogger();
+        logger.setUseParentHandlers(false);
+        Runnable unexpected = () -> { throw new AssertionError("invalid config reached the runtime"); };
+        BukkitConfigurationReloader reloader = new BukkitConfigurationReloader(
+                context.manager::prepareConfig, unexpected, unexpected, logger);
+
+        assertFalse(reloader.prepareAndApply());
+        assertEquals(invalid, Files.readString(context.configPath));
+    }
+
+    @Test
     void invalidYamlIsBackedUpAndReplacedWithRunnableDefaults() throws Exception {
         TestContext context = context(new FaultFileAccess());
         byte[] invalid = "Action:\n  title: [unterminated\n".getBytes(StandardCharsets.UTF_8);
@@ -346,7 +377,7 @@ class ConfigManagerTest {
 
     @Test
     void futureVersionIsValidatedButNeverDowngradedOrRewritten() throws Exception {
-        for (int version : List.of(11, 12, 13, 99)) {
+        for (int version : List.of(12, 13, 99)) {
             FaultFileAccess files = new FaultFileAccess();
             TestContext context = context(files);
             writeConfig(context.configPath, config -> {
@@ -439,6 +470,7 @@ class ConfigManagerTest {
 
     private void writeConfig(Path path, Consumer<YamlConfiguration> changes) throws Exception {
         YamlConfiguration configuration = defaults();
+        configuration.set("language", "en");
         changes.accept(configuration);
         Files.createDirectories(path.getParent());
         Files.write(path, configuration.saveToString().getBytes(StandardCharsets.UTF_8));

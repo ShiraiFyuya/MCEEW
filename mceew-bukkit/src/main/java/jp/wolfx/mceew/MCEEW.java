@@ -31,6 +31,7 @@ public final class MCEEW extends JavaPlugin implements Listener {
     private Metrics metrics;
     private final EarthquakeInfoCache earthquakeInfoCache = new EarthquakeInfoCache();
     private BukkitMceewRuntime runtime;
+    private BukkitNotificationDispatcher notificationDispatcher;
     private BukkitMceewCommand commandHandler;
     /** 地震倒计时（S 波到达预估 + BossBar + 音效）。 */
     private CountdownManager countdownManager;
@@ -39,8 +40,8 @@ public final class MCEEW extends JavaPlugin implements Listener {
     public void onEnable() {
         version = getDescription().getVersion();
         platformScheduler = PlatformScheduler.create(this);
-        BukkitNotificationDispatcher notificationDispatcher =
-                new BukkitNotificationDispatcher(platformScheduler, getLogger());
+        notificationDispatcher = new BukkitNotificationDispatcher(platformScheduler, getLogger());
+        getServer().getPluginManager().registerEvents(notificationDispatcher, this);
         runtime = new BukkitMceewRuntime(earthquakeInfoCache, notificationDispatcher);
         ConfigManager configManager = ConfigManager.forPlugin(this);
         WebSocketConnectionManager.DelayScheduler delays = (task, delay, unit) ->
@@ -169,14 +170,14 @@ public final class MCEEW extends JavaPlugin implements Listener {
             int cmp = compareSemver(apiVersion, localVersion);
 
             if (cmp > 0) {
-                getLogger().warning("New plugin version v" + apiVersion
-                        + " detected, Please download a new version from https://www.spigotmc.org/resources/mceew-earthquake-early-warning.104549/");
+                getLogger().warning(runtime.language().text("update.available", apiVersion,
+                        "https://www.spigotmc.org/resources/mceew-earthquake-early-warning.104549/"));
             } else {
-                getLogger().info("Plugin is up to date. Current version: v" + version);
+                getLogger().info(runtime.language().text("update.current", version));
             }
 
         } catch (Exception e) {
-            getLogger().warning("Failed to check for plugin updates via DNS TXT.");
+            getLogger().warning(runtime.language().text("update.failed"));
             getLogger().warning(String.valueOf(e));
         }
     }
@@ -197,6 +198,7 @@ public final class MCEEW extends JavaPlugin implements Listener {
             countdownManager = null;
         }
         if (platformScheduler != null) {
+            notificationDispatcher.close();
             platformScheduler.cancelTasks();
         }
         if (metrics != null) {

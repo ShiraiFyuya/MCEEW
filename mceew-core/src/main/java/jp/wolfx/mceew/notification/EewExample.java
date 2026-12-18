@@ -20,7 +20,6 @@ public enum EewExample {
     CHONGQING("cq", NotificationSource.CHONGQING_EEW, "2026-08-07 13:08:30", "2026-08-07 13:08:30",
             "1", "28.517", "104.673", "四川宜宾市高县", "4.8", "4km", "7");
 
-    public static final String WARNING = "§eWarning: This is an Earthquake Early Warning test.";
     private final String command;
     private final NotificationSource source;
     private final String issued;
@@ -61,22 +60,24 @@ public enum EewExample {
 
     public NotificationIntent notice(String timeFormat, NotificationProfile profile,
             boolean chat, boolean title, boolean sound) {
-        String time = EarthquakeTimeFormatter.format(
-                isJma() ? EarthquakeTimeFormatter.JMA_TIME : EarthquakeTimeFormatter.CHINA_TIME,
-                timeFormat, EarthquakeTimeFormatter.sourceZone(source).getId(), origin);
+        String pattern = isJma() ? EarthquakeTimeFormatter.JMA_TIME : EarthquakeTimeFormatter.CHINA_TIME;
+        String zone = EarthquakeTimeFormatter.sourceZone(source).getId();
+        String time = EarthquakeTimeFormatter.format(pattern, timeFormat, zone, origin);
+        String report = EarthquakeTimeFormatter.format(pattern, timeFormat, zone, issued);
         String marker = isJma() ? "§b【テスト】§r" : this == CWA ? "§b【測試】§r" : "§b【测试】§r";
         NotificationProfile marked = profile.markedForTest(marker);
+        BossBarNotice bar = BossBarNotice.example(source, marker, region, intensity, this == ALERT);
         if (isJma()) {
-            return NotificationIntentFactory.jma(this == ALERT ? "警報" : "予報", issued, time, serial,
+            return NotificationIntentFactory.jmaNotice(this == ALERT ? "警報" : "予報", issued, report, time, serial,
                     latitude, longitude, region, magnitude, depth, LegacyTextFormatter.shindo(intensity),
-                    this == ALERT ? "最終報" : "", chat, title, sound, marked, marked);
+                    this == ALERT ? "最終報" : "", chat, title, sound, marked, null).withBossBar(bar);
         }
         if (this == FUJIAN) {
-            return NotificationIntentFactory.fujian(issued, time, serial, latitude, longitude,
-                    region, magnitude, "最终报", chat, title, sound, marked);
+            return NotificationIntentFactory.fujianNotice(issued, report, time, serial, latitude, longitude,
+                    region, magnitude, "最终报", chat, title, sound, marked, null);
         }
         String level = this == CWA ? LegacyTextFormatter.shindo(intensity) : LegacyTextFormatter.intensity(intensity);
-        return NotificationIntentFactory.regional(source, issued, time, serial, latitude, longitude,
-                region, magnitude, depth, level, chat, title, sound, marked);
+        return NotificationIntentFactory.regionalNotice(source, issued, report, time, serial, latitude, longitude,
+                region, magnitude, depth, level, chat, title, sound, marked, null).withBossBar(bar);
     }
 }

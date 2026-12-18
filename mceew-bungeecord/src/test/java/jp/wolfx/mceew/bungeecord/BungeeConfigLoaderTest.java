@@ -13,13 +13,20 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
+import jp.wolfx.mceew.i18n.Language;
 import jp.wolfx.mceew.notification.NotificationSource;
+import jp.wolfx.mceew.testing.ConfigLanguageContract;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-class BungeeConfigLoaderTest {
+class BungeeConfigLoaderTest implements ConfigLanguageContract.Proxy {
     @TempDir
     Path temporaryDirectory;
+
+    @Override
+    public Language loadLanguage(Path directory) throws Exception {
+        return new BungeeConfigLoader(directory).loadSnapshot().language();
+    }
 
     @Test
     void bundledConfigCreatesAndParsesCompleteVersionOneSnapshot() throws Exception {
@@ -60,6 +67,9 @@ class BungeeConfigLoaderTest {
         assertFalse(bundled.lines()
                 .map(String::trim)
                 .anyMatch(line -> line.startsWith("sound:")));
+        assertFalse(bundled.lines()
+                .map(String::trim)
+                .anyMatch(line -> line.startsWith("bossbar:")));
     }
 
     @Test
@@ -115,6 +125,8 @@ class BungeeConfigLoaderTest {
     @Test
     void malformedYamlIsRejected() throws Exception {
         write("platform_config_version: [\n");
+        assertErrorContains("Malformed BungeeCord config");
+        write("platform_config_version: !!int invalid\n");
         assertErrorContains("Malformed BungeeCord config");
     }
 
@@ -207,6 +219,12 @@ class BungeeConfigLoaderTest {
     }
 
     @Test
+    void velocityBossBarSettingsAreRejectedClearly() throws Exception {
+        write(minimalConfig("all") + "notifications:\n  defaults:\n    bossbar: true\n");
+        assertErrorContains("notifications.defaults.bossbar is not supported");
+    }
+
+    @Test
     void velocitySoundObjectIsRejectedClearly() throws Exception {
         write(minimalConfig("all")
                 + "notifications:\n  sources:\n    jma_alert:\n      sound:\n"
@@ -253,6 +271,20 @@ class BungeeConfigLoaderTest {
     }
 
     @Test
+    void v210ListDefaultsUpgradeInMemoryAndPreserveOtherTemplates() throws Exception {
+        String yaml = minimalConfig("all") + "notifications:\n  sources:\n    cenc_eqlist:\n"
+                + "      message: \"&b中国地震台网 地震速报{?（%flag%）}{?\\n&f震中 &e%region%}"
+                + "{?　&f震级 &e%mag%}{?　&f深度 &e%depth%}{?\\n&f参考最大烈度 %shindo%度}"
+                + "{?\\n&f发震（UTC+8） %origin_time%}{?\\n&f发布（UTC+8） %report_time%}\"\n"
+                + "    jma_eqlist: {message: ' custom %region% '}\n";
+        write(yaml);
+        BungeeConfigSnapshot settings = loader().loadSnapshot();
+        assertTrue(settings.source(NotificationSource.CENC_EARTHQUAKE_LIST).message().contains("%coordinates%"));
+        assertEquals(" custom %region% ", settings.source(NotificationSource.JMA_EARTHQUAKE_LIST).message());
+        assertEquals(yaml, Files.readString(temporaryDirectory.resolve("config.yml")));
+    }
+
+    @Test
     void oldBundledTitleUpgradesWithoutRewritingCustomSettings() throws Exception {
         String yaml = minimalConfig("all") + "notifications:\n  sources:\n    jma_alert:\n"
                 + "      title: '&c緊急地震速報 (%flag%)'\n      subtitle: ' %region% '";
@@ -280,6 +312,7 @@ class BungeeConfigLoaderTest {
 
     private static String minimalConfig(String mode) {
         return "platform_config_version: 1\n"
+                + "language: en\n"
                 + "global:\n  enabled: false\n"
                 + "targets:\n  default:\n    mode: " + mode + "\n  sources: {}\n"
                 + "groups: {}\nservers: {}\n";
