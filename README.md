@@ -192,7 +192,10 @@ Countdown:
 | `/eew info jma`、`/eew info cenc` | 所有人 | 查看最新地震报告 |
 | `/eew info tsunami` | 所有人 | 查看海啸状态 |
 | `/eew info special [product]` | 所有人 | 查看特别地震信息 |
-| `/eew test <source>` | 管理员 | 发送带测试标记的示例通知，并触发一次倒计时模拟（发震时间平移到当前时刻） |
+| `/eew test <source>` | 管理员 | 发送带测试标记的示例通知（固定历史示例，倒计时按原发震时间计算，会立即提示"已到达"） |
+| `/eew test yibin77` | 管理员 | 宜宾 M7.7 动态测试（发震时间 = 当前 − 5 秒，可看到完整倒计时） |
+| `/eew test region <省> [市] [区] <震级> [玩家名]` | 管理员 | 按内置城市坐标表模拟任意地区地震（当前 − 5 秒）；末尾加玩家名时只给该玩家倒计时、不广播通知 |
+| `/eew test ip <ip>` | 管理员 | 调试腾讯在线 IP 定位（需开启 online-location 并填 key） |
 | `/eew reload` | 管理员 | 应用配置修改 |
 
 | 权限 | 默认 | 说明 |

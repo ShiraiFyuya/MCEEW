@@ -24,7 +24,7 @@ import java.util.Hashtable;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
-public final class MCEEW extends JavaPlugin implements Listener {
+public final class MCEEW extends JavaPlugin implements Listener, org.bukkit.command.TabCompleter {
     private static final HttpClient client = HttpClient.newHttpClient();
 
     private String version;
@@ -196,6 +196,40 @@ public final class MCEEW extends JavaPlugin implements Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return commandHandler.execute(sender, args);
+    }
+
+    @Override
+    public java.util.List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 1) {
+            return filterTab(java.util.Arrays.asList("test", "info", "reload"), args[0]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("test")) {
+            return filterTab(java.util.Arrays.asList("forecast", "alert", "sc", "fj", "cwa", "cenc", "cq",
+                    "yibin77", "tsunami", "special", "region", "ip"), args[1]);
+        }
+        // /eew test region <省> [市] [区] <震级> [玩家名]
+        if (args.length >= 3 && args[0].equalsIgnoreCase("test") && args[1].equalsIgnoreCase("region")) {
+            if (countdownManager == null) return null;
+            String last = args[args.length - 1];
+            if (args.length == 3) return countdownManager.tabProvinces(last);
+            if (args.length == 4) return countdownManager.tabCities(args[2], last);
+            if (args.length == 5) return countdownManager.tabDistricts(args[3], last);
+            return java.util.Collections.emptyList();
+        }
+        if (args.length >= 3 && args[0].equalsIgnoreCase("test") && args[1].equalsIgnoreCase("ip")) {
+            return java.util.Collections.emptyList();
+        }
+        return null;
+    }
+
+    private static java.util.List<String> filterTab(java.util.List<String> candidates, String prefix) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String c : candidates) {
+            if (prefix == null || prefix.isEmpty() || c.toLowerCase().startsWith(prefix.toLowerCase())) {
+                out.add(c);
+            }
+        }
+        return out;
     }
 
     @Override

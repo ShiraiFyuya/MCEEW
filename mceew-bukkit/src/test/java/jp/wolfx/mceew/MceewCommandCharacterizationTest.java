@@ -269,7 +269,7 @@ class MceewCommandCharacterizationTest {
         List<String> messages = new ArrayList<>();
         CommandSender operator = MceewCharacterizationSupport.sender(true, messages);
         assertTrue(command(harness, operator, "test"));
-        assertEquals(List.of(
+        List<String> expectedHelp = List.of(
                 "§a[MCEEW] §3/eew test forecast§a - Send JMA forecast EEW test.",
                 "§a[MCEEW] §3/eew test alert§a - Send JMA alert EEW test.",
                 "§a[MCEEW] §3/eew test sc§a - Send Sichuan EEW test.",
@@ -277,11 +277,16 @@ class MceewCommandCharacterizationTest {
                 "§a[MCEEW] §3/eew test cwa§a - Send Taiwan CWA EEW test.",
                 "§a[MCEEW] §3/eew test cenc§a - Send China CENC EEW test.",
                 "§a[MCEEW] §3/eew test cq§a - Send Chongqing EEW test.",
-                "§a[MCEEW] §3/eew test tsunami|special§a - Send a JMA bulletin test."), messages);
+                "§a[MCEEW] §3/eew test tsunami|special§a - Send a JMA bulletin test.",
+                "§a[MCEEW] §3/eew test yibin77§a - Send Yibin M7.7 test.",
+                "§a[MCEEW] §3/eew test ip <ip>§a - Test online IP location (e.g. /eew test ip 117.189.5.195).",
+                "§a[MCEEW] §3/eew test region <省> [市] [区] <震级> [玩家名]§a - Simulate quake at a region (e.g. /eew test region 四川省 成都市 武侯区 7.0 ; 末尾加玩家名只发给他: /eew test region 贵州省 贵阳市 开阳县 8.0 baiyuxiang12).");
+        assertEquals(expectedHelp, messages);
 
         messages.clear();
-        assertFalse(command(harness, operator, "test", "unknown"));
-        assertTrue(messages.isEmpty());
+        assertTrue(command(harness, operator, "test", "unknown"));
+        assertEquals(expectedHelp, messages);
+        messages.clear();
 
         CommandSender nonOperator = MceewCharacterizationSupport.sender(false, messages);
         assertFalse(command(harness, nonOperator, "test", "alert"));

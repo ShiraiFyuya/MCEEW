@@ -203,21 +203,65 @@ final class BukkitMceewRuntime {
         feedCountdownTest(example);
     }
 
-    /** /eew test：用示例数据触发一次倒计时模拟（发震时间平移到当前时刻）。 */
+    /**
+     * /eew test <source>：沿用旧逻辑，用示例的原始发震时间触发倒计时。
+     * 示例是历史地震，ETA 为负会走「盲区」立即提示已到达；要看到真实倒计时请用 yibin77 / region。
+     */
     private void feedCountdownTest(EewExample example) {
         CountdownManager manager = countdown;
         if (manager == null) return;
         String source = countdownSource(example.source());
         if (source == null) return;
-        manager.onTestEew(source,
+        manager.onEew(source,
                 CountdownManager.parseDoubleSafe(example.latitude(), Double.NaN),
                 CountdownManager.parseDoubleSafe(example.longitude(), Double.NaN),
                 CountdownManager.parseDepthKm(example.depth()),
                 CountdownManager.parseDoubleSafe(example.magnitude(), Double.NaN),
                 CountdownManager.parseDoubleSafe(example.intensity(), -1.0),
-                example.region());
+                example.origin(), example.originPattern(), example.originZone(), example.region(), null);
     }
 
+    /** /eew test yibin77：宜宾 M7.7 模拟（发震时间 = 当前 - 5 秒，保证倒计时为正）。 */
+    synchronized void eewTestYibin77() {
+        deliverRegionalTest("四川宜宾市", 28.77, 104.62, 7.7, null);
+    }
+
+    /** /eew test region：在指定坐标模拟 CENC 地震；target 非空时只给该玩家发倒计时（不广播通知）。 */
+    synchronized void eewTestRegion(double lat, double lon, double magnitude, String region,
+                                    org.bukkit.entity.Player target) {
+        deliverRegionalTest(region, lat, lon, magnitude, target);
+    }
+
+    private void deliverRegionalTest(String region, double lat, double lon, double magnitude,
+                                     org.bukkit.entity.Player target) {
+        String originTimeStr = java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai"))
+                .minusSeconds(5)
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        String depth = "10km";
+        String intensity = "8";
+
+        // 旧逻辑：指定了目标玩家就跳过全局广播/标题/声音，只给该玩家倒计时
+        if (target == null) {
+            Settings current = settings;
+            if (current != null) {
+                NotificationSource source = NotificationSource.CENC_EEW;
+                notificationDispatcher.deliver(EewExample.regionalTest(
+                        region, String.valueOf(lat), String.valueOf(lon), String.valueOf(magnitude),
+                        depth, intensity, originTimeStr, current.timeFormat,
+                        current.profiles.get(source), current.broadcast, current.title, current.alert));
+            }
+        }
+
+        CountdownManager manager = countdown;
+        if (manager != null) {
+            manager.onTestEew("CENC", lat, lon, CountdownManager.parseDepthKm(depth), magnitude,
+                    CountdownManager.parseDoubleSafe(intensity, -1.0), region, target);
+        }
+    }
+
+    CountdownManager countdown() {
+        return countdown;
+    }
     String earthquakeInfo(boolean cenc) {
         Settings current = settings;
         EarthquakeInfoCache.Snapshot value = cenc ? earthquakeInfoCache.getCenc() : earthquakeInfoCache.getJma();

@@ -489,14 +489,19 @@ public final class CountdownManager {
                 player, lat, lon, depthKm, magnitude, originEpoch, regionName, maxIntensity));
     }
 
-    /** /eew test 用的模拟触发：把发震时间设为当前时刻（UTC+8），玩家会看到正的倒计时。 */
+    /** /eew test region / yibin77 用的动态模拟触发：发震时间取当前时刻 - 5 秒（与旧测试逻辑一致）。 */
     public void onTestEew(String source, double lat, double lon, double depthKm,
-                          double magnitude, double maxIntensity, String regionName) {
+                          double magnitude, double maxIntensity, String regionName, org.bukkit.entity.Player target) {
         if (!enabled) return;
-        String origin = java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai"))
+        String origin = java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai")).minusSeconds(5)
                 .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
         onEew(source, lat, lon, depthKm, magnitude, maxIntensity, origin,
-                "yyyy-MM-dd HH:mm:ss", "Asia/Shanghai", regionName, null);
+                "yyyy-MM-dd HH:mm:ss", "Asia/Shanghai", regionName, target);
+    }
+
+    public void onTestEew(String source, double lat, double lon, double depthKm,
+                          double magnitude, double maxIntensity, String regionName) {
+        onTestEew(source, lat, lon, depthKm, magnitude, maxIntensity, regionName, null);
     }
     /** Clears all countdown bars (e.g. JMA cancel report). */
     public void onCancel() {

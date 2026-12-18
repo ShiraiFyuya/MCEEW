@@ -68,7 +68,28 @@ public enum EewExample {
 
     public String intensity() { return intensity; }
 
+    public String origin() { return origin; }
+
+    /** 示例发震时间使用的解析格式（JMA 用 yyyy/MM/dd HH:mm:ss，国内源用 yyyy-MM-dd HH:mm:ss）。 */
+    public String originPattern() { return isJma() ? EarthquakeTimeFormatter.JMA_TIME : EarthquakeTimeFormatter.CHINA_TIME; }
+
+    public String originZone() { return EarthquakeTimeFormatter.sourceZone(source).getId(); }
+
     public boolean isJma() { return this == ALERT || this == FORECAST; }
+
+    /** 自定义震中的 CENC 测试通知（/eew test region 与 /eew test yibin77 用）。 */
+    public static NotificationIntent regionalTest(String region, String latitude, String longitude,
+            String magnitude, String depth, String intensity, String originRaw,
+            String timeFormat, NotificationProfile profile, boolean chat, boolean title, boolean sound) {
+        String zone = "Asia/Shanghai";
+        String time = EarthquakeTimeFormatter.format(EarthquakeTimeFormatter.CHINA_TIME, timeFormat, zone, originRaw);
+        String marker = "§b【测试】§r";
+        NotificationProfile marked = profile.markedForTest(marker);
+        BossBarNotice bar = BossBarNotice.example(NotificationSource.CENC_EEW, marker, region, intensity, false);
+        return NotificationIntentFactory.regionalNotice(NotificationSource.CENC_EEW, originRaw, time, time, "1",
+                latitude, longitude, region, magnitude, depth, LegacyTextFormatter.intensity(intensity),
+                chat, title, sound, marked, null).withBossBar(bar);
+    }
 
     public NotificationIntent notice(String timeFormat, NotificationProfile profile,
             boolean chat, boolean title, boolean sound) {
