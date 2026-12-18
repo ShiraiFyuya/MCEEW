@@ -17,6 +17,7 @@ final class VelocityConfigSnapshot {
     private final boolean chongqingEnabled;
     private final VelocityNotificationConfig notificationConfig;
     private final MinimumIntensity minimumIntensity;
+    private final VelocityLocationConfig locationConfig;
 
     VelocityConfigSnapshot(
             int platformConfigVersion,
@@ -48,6 +49,27 @@ final class VelocityConfigSnapshot {
             VelocityNotificationConfig notificationConfig,
             MinimumIntensity minimumIntensity
     ) {
+        this(platformConfigVersion, language, runtimeEnabled, jmaEnabled, sichuanEnabled, fujianEnabled,
+                cwaEnabled, cencEnabled, chongqingEnabled, tsunamiEnabled, specialEnabled, notificationConfig,
+                minimumIntensity, VelocityLocationConfig.disabled());
+    }
+
+    VelocityConfigSnapshot(
+            int platformConfigVersion,
+            Language language,
+            boolean runtimeEnabled,
+            boolean jmaEnabled,
+            boolean sichuanEnabled,
+            boolean fujianEnabled,
+            boolean cwaEnabled,
+            boolean cencEnabled,
+            boolean chongqingEnabled,
+            boolean tsunamiEnabled,
+            boolean specialEnabled,
+            VelocityNotificationConfig notificationConfig,
+            MinimumIntensity minimumIntensity,
+            VelocityLocationConfig locationConfig
+    ) {
         this.platformConfigVersion = platformConfigVersion;
         this.language = language;
         this.runtimeEnabled = runtimeEnabled;
@@ -61,6 +83,7 @@ final class VelocityConfigSnapshot {
         this.chongqingEnabled = chongqingEnabled;
         this.notificationConfig = notificationConfig;
         this.minimumIntensity = minimumIntensity;
+        this.locationConfig = locationConfig == null ? VelocityLocationConfig.disabled() : locationConfig;
     }
 
     int platformConfigVersion() {
@@ -115,5 +138,9 @@ final class VelocityConfigSnapshot {
 
     MinimumIntensity minimumIntensity() {
         return minimumIntensity;
+    }
+
+    VelocityLocationConfig locationConfig() {
+        return locationConfig;
     }
 }

@@ -1,6 +1,7 @@
 package jp.wolfx.mceew;
 
 import jp.wolfx.mceew.countdown.CountdownManager;
+import jp.wolfx.mceew.location.LocationBridgeMessage;
 import jp.wolfx.mceew.scheduler.PlatformScheduler;
 import jp.wolfx.mceew.websocket.WebSocketConnectionManager;
 import org.bukkit.command.Command;
@@ -9,6 +10,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bstats.bukkit.Metrics;
 
 import javax.naming.directory.Attribute;
@@ -74,6 +76,15 @@ public final class MCEEW extends JavaPlugin implements Listener {
         countdownManager.load();
         runtime.attachCountdown(countdownManager);
         getServer().getPluginManager().registerEvents(this, this);
+        // Velocity 代理下发的 IP 定位（mceew:location）：proxy 模式下子服不再自己请求腾讯 API
+        getServer().getMessenger().registerIncomingPluginChannel(this, LocationBridgeMessage.CHANNEL,
+                new PluginMessageListener() {
+                    @Override
+                    public void onPluginMessageReceived(String channel, org.bukkit.entity.Player player, byte[] message) {
+                        CountdownManager manager = countdownManager;
+                        if (manager != null) manager.acceptProxyLocation(message);
+                    }
+                });
         webSocketManager.start();
         platformScheduler.runAsync(this::updater);
         try {

@@ -65,6 +65,7 @@ public final class MCEEWVelocity {
     private boolean reloadInProgress;
     private volatile VelocityConfigSnapshot configSnapshot;
     private volatile VelocityMceewRuntime operationalRuntime;
+    private volatile VelocityLocationBridge locationBridge;
 
     @Inject
     public MCEEWVelocity(
@@ -166,17 +167,26 @@ public final class MCEEWVelocity {
             }
         }
 
+        VelocityLocationBridge startedBridge = null;
+        if (loaded.locationConfig().usable()) {
+            startedBridge = new VelocityLocationBridge(logger, loaded.locationConfig());
+            logger.info("MCEEW Velocity location bridge enabled (channel mceew:location, provider={}).",
+                    loaded.locationConfig().provider());
+        }
+
         boolean activated = false;
         synchronized (lifecycleLock) {
             if (lifecycleState == LifecycleState.INITIALIZING) {
                 configSnapshot = loaded;
                 operationalRuntime = startedRuntime;
+                locationBridge = startedBridge;
                 lifecycleState = LifecycleState.ACTIVE;
                 activated = true;
             }
         }
-        if (!activated && startedRuntime != null) {
-            startedRuntime.close();
+        if (!activated) {
+            if (startedBridge != null) startedBridge.close();
+            if (startedRuntime != null) startedRuntime.close();
         }
         if (activated) {
             logger.info("MCEEW Velocity {} platform shell initialized.", VelocityBuildInfo.VERSION);
@@ -197,12 +207,15 @@ public final class MCEEWVelocity {
         // The new backend may have a different target, channel policy or permissions.
         VelocityMceewRuntime runtime = operationalRuntime;
         if (runtime != null) runtime.clearBossBars(event.getPlayer());
+        VelocityLocationBridge bridge = locationBridge;
+        if (bridge != null) bridge.offer(event.getPlayer());
     }
 
     @Subscribe
     public void onProxyShutdown(ProxyShutdownEvent event) {
         Objects.requireNonNull(event, "event");
         VelocityMceewRuntime runtime;
+        VelocityLocationBridge locationBridgeValue;
         Metrics initializedMetrics;
         CommandMeta registeredCommand;
         synchronized (lifecycleLock) {
@@ -214,6 +227,8 @@ public final class MCEEWVelocity {
             configSnapshot = null;
             runtime = operationalRuntime;
             operationalRuntime = null;
+            locationBridgeValue = locationBridge;
+            locationBridge = null;
             initializedMetrics = metrics;
             metrics = null;
             registeredCommand = commandMeta;
@@ -227,6 +242,9 @@ public final class MCEEWVelocity {
             }
         }
         shutdownMetrics(initializedMetrics);
+        if (locationBridgeValue != null) {
+            locationBridgeValue.close();
+        }
         if (runtime != null) {
             runtime.close();
         }
@@ -412,9 +430,27 @@ public final class MCEEWVelocity {
         if (runtimeToClose != null) {
             runtimeToClose.close();
         }
+        if (committed) {
+            refreshLocationBridge(loaded.locationConfig());
+        }
         finishReload(
                 committed ? ReloadOutcome.SUCCESS : ReloadOutcome.FAILED,
                 completion);
+    }
+
+    /** 配置重载后按新的 location 配置重建定位桥；旧桥关闭，未启用则置空。 */
+    private void refreshLocationBridge(VelocityLocationConfig config) {
+        VelocityLocationBridge next = config.usable() ? new VelocityLocationBridge(logger, config) : null;
+        VelocityLocationBridge previous;
+        synchronized (lifecycleLock) {
+            previous = locationBridge;
+            locationBridge = next;
+        }
+        if (previous != null) previous.close();
+        if (next != null) {
+            logger.info("MCEEW Velocity location bridge enabled (channel mceew:location, provider={}).",
+                    config.provider());
+        }
     }
 
     private static void closePrepared(

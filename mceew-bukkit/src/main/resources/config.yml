@@ -338,6 +338,9 @@ Countdown:
   # sk 是新版 key 的签名密钥（控制台"密钥管理"可查），带 sk 的请求自动计算 sig 签名；
   # 个人开发者配额约 1 万次/天，本插件用量为"玩家数/天"，远低于配额；失败自动降级离线
   online-location:
+    # local = 本服自己请求腾讯 API；proxy = 只接收 Velocity 代理经插件消息下发的定位结果，
+    # 不再本服请求（多子服网络请在代理端配置 location，并把所有子服设成 proxy）
+    mode: "local"
     enable: false
     provider: "tencent"
     key: ""

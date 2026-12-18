@@ -67,6 +67,15 @@ global:
 # Unknown intensity passes. Once an event qualifies, its accepted updates keep passing.
 # JMA and CWA each use 0, 1, 2, 3, 4, 5-, 5+, 6-, 6+, 7 (also 5弱, 5強, 6弱, 6強).
 # Mainland feeds accept whole degrees 1–12. Fractional estimates are compared before rounding.
+# 倒计时 IP 定位（腾讯地图 WebService）：由代理统一查询，再通过插件消息 mceew:location
+# 下发给子服，避免每个子服各自请求 API。子服需设置 Countdown.online-location.mode: proxy。
+location:
+  enable: false
+  provider: tencent
+  key: ""
+  sk: ""
+  cache-hours: 24
+
 minimum_intensity:
   jma_eew: null      # JMA predicted shindo, e.g. "5-". Official non-training warnings pass.
   cwa_eew: null      # CWA predicted intensity, e.g. "5強"

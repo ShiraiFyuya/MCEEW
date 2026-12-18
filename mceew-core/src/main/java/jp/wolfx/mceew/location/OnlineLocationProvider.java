@@ -1,4 +1,4 @@
-package jp.wolfx.mceew.countdown;
+package jp.wolfx.mceew.location;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;

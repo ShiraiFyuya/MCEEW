@@ -1,6 +1,8 @@
 package jp.wolfx.mceew.countdown;
 
 import jp.wolfx.mceew.format.LegacyTextFormatter;
+import jp.wolfx.mceew.location.LocationBridgeMessage;
+import jp.wolfx.mceew.location.OnlineLocationProvider;
 import jp.wolfx.mceew.scheduler.PlatformScheduler;
 import org.bukkit.Bukkit;
 import org.bukkit.boss.BarColor;
@@ -118,6 +120,10 @@ public final class CountdownManager {
 
     private Ip2RegionSearcher searcher;
     private OnlineLocationProvider onlineLocation;
+    // 代理（Velocity）下发的在线定位缓存：ip → 结果；proxy 模式下本服不再请求腾讯 API
+    private final Map<String, OnlineLocationProvider.Result> relayedLocations = new ConcurrentHashMap<>();
+    private long relayedTtlMs = 24 * 3600_000L;
+    private boolean proxyOnlineLocation;
     private final Map<String, double[]> cityCoords = new HashMap<>();
     // 地区层级树(用于 /eew test region Tab 补全)
     private final Map<String, Set<String>> provinceCities = new HashMap<>();
@@ -361,7 +367,16 @@ public final class CountdownManager {
         String onlineKey = plugin.getConfig().getString("Countdown.online-location.key", "");
         String onlineSk = plugin.getConfig().getString("Countdown.online-location.sk", "");
         double onlineCacheHours = plugin.getConfig().getDouble("Countdown.online-location.cache-hours", 24.0);
-        if (onlineEnabled) {
+        // local = 本服自己请求腾讯 API；proxy = 只接收 Velocity 代理下发的定位结果（不再本服请求）
+        String onlineMode = plugin.getConfig().getString("Countdown.online-location.mode", "local");
+        proxyOnlineLocation = "proxy".equalsIgnoreCase(onlineMode == null ? "" : onlineMode.trim());
+        relayedTtlMs = (long) (Math.max(0.0, onlineCacheHours) * 3600_000L);
+        relayedLocations.clear();
+        if (proxyOnlineLocation) {
+            onlineLocation = null;
+            logger.info("Online IP location: proxy mode - local Tencent API lookups disabled;"
+                    + " waiting for relayed results from Velocity (channel " + LocationBridgeMessage.CHANNEL + ").");
+        } else if (onlineEnabled) {
             OnlineLocationProvider candidate = new OnlineLocationProvider(onlineProvider, onlineKey, onlineSk, onlineCacheHours, logger);
             if (candidate.isEnabled()) {
                 onlineLocation = candidate;
@@ -399,7 +414,7 @@ public final class CountdownManager {
                     + (fallbackIp != null ? " [from IP " + fallbackIp + "]" : ""));
         }
         // fallback 配置为 IP 时, 异步预取在线定位, 使内网玩家也能用区县级兜底坐标
-        if (fallbackIp != null && onlineLocation != null && onlineLocation.isEnabled()
+        if (!proxyOnlineLocation && fallbackIp != null && onlineLocation != null && onlineLocation.isEnabled()
                 && !OnlineLocationProvider.isPrivateIp(fallbackIp)) {
             final String fip = fallbackIp;
             scheduler.runAsync(() -> {
@@ -849,6 +864,11 @@ public final class CountdownManager {
         InetSocketAddress address = player.getAddress();
         if (address == null || address.getAddress() == null) return null;
         String ip = address.getAddress().getHostAddress();
+        // 代理下发的定位（proxy 模式唯一来源）
+        OnlineLocationProvider.Result relayed = relayedLocation(ip);
+        if (relayed != null) {
+            return new double[]{relayed.lat, relayed.lon};
+        }
         // 在线定位优先：玩家加入时已异步预取，缓存命中即有区县级精度与精确坐标
         if (onlineLocation != null) {
             OnlineLocationProvider.Result r = onlineLocation.cached(ip);
@@ -938,6 +958,7 @@ public final class CountdownManager {
      * 查询成功即写入 provider 缓存，EEW 到达时同步命中。
      */
     public void prefetchPlayerLocation(Player player) {
+        if (proxyOnlineLocation) return; // 代理会下发定位结果
         if (onlineLocation == null || !onlineLocation.isEnabled()) return;
         if (player == null || !player.isOnline()) return;
         InetSocketAddress address = player.getAddress();
@@ -958,6 +979,11 @@ public final class CountdownManager {
 
     /** 调试用（/eew test ip）：异步查询在线定位，回调在主线程执行。 */
     public void lookupIpAsync(String ip, java.util.function.Consumer<OnlineLocationProvider.Result> callback) {
+        if (proxyOnlineLocation) {
+            OnlineLocationProvider.Result relayed = relayedLocation(ip);
+            scheduler.runGlobal(() -> callback.accept(relayed));
+            return;
+        }
         if (onlineLocation == null || !onlineLocation.isEnabled()) {
             scheduler.runGlobal(() -> callback.accept(null));
             return;
@@ -974,6 +1000,28 @@ public final class CountdownManager {
         });
     }
 
+    /** 代理下发的 IP 定位结果（插件消息 mceew:location）；线程安全，可在任意线程调用。 */
+    public void acceptProxyLocation(byte[] payload) {
+        LocationBridgeMessage message = LocationBridgeMessage.decode(payload);
+        if (message == null) return;
+        if (OnlineLocationProvider.isPrivateIp(message.ip)) return;
+        OnlineLocationProvider.Result result = message.toResult();
+        relayedLocations.put(message.ip, result);
+        if (logUnknownIp) {
+            logger.info("Proxy location: " + message.ip + " -> " + result);
+        }
+    }
+
+    private OnlineLocationProvider.Result relayedLocation(String ip) {
+        if (ip == null) return null;
+        OnlineLocationProvider.Result result = relayedLocations.get(ip);
+        if (result == null) return null;
+        if (System.currentTimeMillis() - result.fetchedMs >= relayedTtlMs) {
+            relayedLocations.remove(ip);
+            return null;
+        }
+        return result;
+    }
     /** 解析 "lat,lon" / 城市或省份名 / IP 地址 → 坐标。返回 null 表示未设置或未知。 */
     private double[] parseFallbackLocation(String value) {
         if (value == null || value.isBlank()) return null;

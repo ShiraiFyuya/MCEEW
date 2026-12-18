@@ -141,9 +141,41 @@ final class VelocityConfigLoader {
                 chongqingEnabled,
                 optionalBoolean(sources, "enable_jma_tsunami", true, "global.sources.enable_jma_tsunami"),
                 optionalBoolean(sources, "enable_jma_special_eq", true, "global.sources.enable_jma_special_eq"),
-                notificationConfig, minimumIntensity);
+                notificationConfig, minimumIntensity, parseLocation(root));
     }
 
+    /** 代理端 IP 定位（Countdown 的腾讯地图在线定位）；默认关闭。 */
+    private static VelocityLocationConfig parseLocation(Map<?, ?> root) throws VelocityConfigException {
+        Map<?, ?> location = optionalMapping(root, "location", "location");
+        boolean enabled = optionalBoolean(location, "enable", false, "location.enable");
+        String provider = optionalString(location, "provider", "tencent", "location.provider");
+        String key = optionalString(location, "key", "", "location.key");
+        String sk = optionalString(location, "sk", "", "location.sk");
+        double cacheHours = 24.0;
+        if (location.containsKey("cache-hours")) {
+            Object value = location.get("cache-hours");
+            if (!(value instanceof Number)) {
+                throw new VelocityConfigException("location.cache-hours must be a number");
+            }
+            cacheHours = ((Number) value).doubleValue();
+            if (!Double.isFinite(cacheHours) || cacheHours < 0) {
+                throw new VelocityConfigException("location.cache-hours must be a non-negative finite number");
+            }
+        }
+        return new VelocityLocationConfig(enabled, provider, key, sk, cacheHours);
+    }
+
+    private static String optionalString(Map<?, ?> parent, String key, String defaultValue, String path)
+            throws VelocityConfigException {
+        if (!parent.containsKey(key)) {
+            return defaultValue;
+        }
+        Object value = parent.get(key);
+        if (!(value instanceof String)) {
+            throw new VelocityConfigException(path + " must be a string");
+        }
+        return (String) value;
+    }
     private static Map<?, ?> loadMapping(String yaml, String description)
             throws VelocityConfigException {
         LoaderOptions options = new LoaderOptions();
