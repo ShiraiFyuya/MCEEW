@@ -137,7 +137,7 @@ Countdown:
 
 `enable: false` 时由 `vanilla-fallback` 决定是否降级到原版音效，设成 `false` 就是完全静音。要听资源包中文语音需要**同时**打开 `Countdown.sound.enable: true` 与 `Countdown.sound.announce.enable: true`（两项默认都是 `false`）；改完执行 `/eew reload` 即可生效。
 
-**无感或弱感不滴声**：预估烈度低于 `Countdown.sound.tick-min-intensity`（默认 `3.0`，即无感 / 微有感）时，不播逐秒"滴"声和逐秒报数（两种音效模式都适用），只保留触发时的预警音与到达提示。设 `0` 可恢复始终逐秒。
+**滴声随烈度**：资源包语音模式下仍然逐秒报数，数字后的间隔音按预估烈度分级——无感 / 微有感（<3）不插滴（`non`），有感（3~<4）插一声（`di`），有感以上（≥4）插两声（`didi`）。原版降级模式下，预估烈度低于 `Countdown.sound.tick-min-intensity`（默认 `3.0`）时只保留触发预警音与到达提示，不播逐秒"滴"声；设 `0` 可恢复始终逐秒。语音报数不受 `tick-min-intensity` 影响。
 
 **可选资源包（二选一，事件都在 `yujing` 命名空间）**
 
@@ -166,7 +166,7 @@ Countdown:
     namespace: "yujing"      # 两种包都用 yujing（旧版 v1.0 zip 才需要 minecraft）
     tick: "on"               # 逐秒报数开关：非空即启用（值本身不参与播放）
     tick-delay-seconds: 6.5  # 等预警音播完再开始报数
-    tick-min-intensity: 3.0  # 预估烈度低于该值不播逐秒滴声/报数（默认 3 = 无感、微有感不响）
+    tick-min-intensity: 3.0  # 原版降级滴声门槛：低于该值不播逐秒滴声（默认 3 = 无感、微有感不响）
     announce:
       enable: true
       "1": "yujing:tag0"     # 烈度 1 → tag0

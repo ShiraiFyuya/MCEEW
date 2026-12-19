@@ -89,6 +89,15 @@ public final class CountdownMath {
         }
     }
 
+    /**
+     * 报数后的间隔音：无感/微有感（<3）不插滴（non）；有感（3~<4）一声（di）；
+     * 有感以上（>=4）两声（didi）。
+     */
+    public static String gapSound(double feltIntensity) {
+        if (feltIntensity >= 4.0) return "didi";
+        if (feltIntensity >= 3.0) return "di";
+        return "non";
+    }
     /** 逐秒报数用的音效事件名：1~9 → one..nine，其余（含 0 与 10+）→ ten。 */
     public static String digitKey(int n) {
         switch (n) {

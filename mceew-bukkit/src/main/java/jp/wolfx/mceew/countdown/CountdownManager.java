@@ -722,7 +722,7 @@ public final class CountdownManager {
 
     /**
      * 小米式逐秒报数: 播放剩余秒数的中文数字语音(yujing:one~ten 拼接),
-     * 数字后按烈度强度组跟间隔音 (烈度>5:didi, 3-5:di, <=3:non)。
+     * 数字后按烈度强度组跟间隔音：无感/微有感(<3):non（不插滴），有感(3~<4):di（一声），有感以上(>=4):didi（两声）。
      * 序列内每声间隔 500ms(小米 mInterval), 依次播放避免重叠。
      */
     private void playCountdownVoice(Player player, long remainSecs, double felt) {
@@ -746,8 +746,8 @@ public final class CountdownManager {
                     keys.add(ns + digitKey(ones));
                 }
             }
-            // 间隔音: 强度组 >5 didi / 3-5 di / <=3 non
-            String gap = felt > 5.0 ? "didi" : (felt > 3.0 ? "di" : "non");
+            // 间隔音: 微有感(<3) non 不插滴 / 有感(3~<4) di 一声 / 有感以上(>=4) didi 两声
+            String gap = CountdownMath.gapSound(felt);
             keys.add(ns + gap);
             playVoiceSeq(player, keys);
         } catch (Exception e) {
@@ -759,7 +759,7 @@ public final class CountdownManager {
     private void playGapOnly(Player player, double felt) {
         try {
             String ns = soundNamespace == null || soundNamespace.isBlank() ? "yujing:" : soundNamespace.trim() + ":";
-            String gap = felt > 5.0 ? "didi" : (felt > 3.0 ? "di" : "non");
+            String gap = CountdownMath.gapSound(felt);
             playVoice(player, ns + gap);
         } catch (Exception e) {
             logger.warning("Countdown gap error: " + e.getMessage());
@@ -1151,7 +1151,8 @@ public final class CountdownManager {
             }
             // 每秒报数: 预警音后(tickDelayMs)开始, 每秒播剩余秒数的中文数字(300ms 间隔序列);
             // 剩余 >99 秒时不逐秒报数字, 只播间隔音(滴滴, 小米 >99 秒播提示音)
-            // 无感/弱感（预估烈度 < tick-min-intensity，默认 3）不播逐秒滴声/报数
+            // 原版降级滴声：无感/微有感（预估烈度 < tick-min-intensity，默认 3）不播逐秒滴声
+            // （资源包语音模式不受影响：微有感仍逐秒报数，只是间隔音为 non）
             boolean tickSoundAllowed = cd.feltIntensity >= tickMinIntensity;
             if (vanillaFallbackActive()) {
                 // 原版音效降级: 触发连响播完(依烈度 0.4~1.6s)后开始, 每秒一声"滴" (<=99s), >99s 不逐秒
@@ -1163,7 +1164,7 @@ public final class CountdownManager {
                         playVanillaTick(player);
                     }
                 }
-            } else if (tickSoundAllowed && soundEnable && now - cd.startEpochMs >= tickDelayMs && tickSound != null && !tickSound.isBlank()) {
+            } else if (soundEnable && now - cd.startEpochMs >= tickDelayMs && tickSound != null && !tickSound.isBlank()) {
                 long remainSecs = (cd.endEpochMs - now) / 1000;
                 if (remainSecs > 0 && remainSecs != cd.lastVoiceSec) {
                     cd.lastVoiceSec = remainSecs;

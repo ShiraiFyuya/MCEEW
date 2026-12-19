@@ -118,4 +118,14 @@ class CountdownMathTest {
         assertEquals("ten", CountdownMath.digitKey(0));
         assertEquals("ten", CountdownMath.digitKey(99));
     }
+
+    @Test
+    void gapSoundFollowsFeltIntensityTiers() {
+        assertEquals("non", CountdownMath.gapSound(0.5));
+        assertEquals("non", CountdownMath.gapSound(2.99));
+        assertEquals("di", CountdownMath.gapSound(3.0));
+        assertEquals("di", CountdownMath.gapSound(3.99));
+        assertEquals("didi", CountdownMath.gapSound(4.0));
+        assertEquals("didi", CountdownMath.gapSound(7.5));
+    }
 }
