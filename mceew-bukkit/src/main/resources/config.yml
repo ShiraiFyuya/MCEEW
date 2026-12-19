@@ -408,6 +408,8 @@ Countdown:
     tick: "yujing:tick"
     # 报数延迟: 等预警音播完再开始（秒）。0 = 触发即报
     tick-delay-seconds: 6.5
+    # 预估烈度低于该值时，不播逐秒"滴"声 / 逐秒报数（默认 3 = 无感、微有感不响）；0 = 始终播
+    tick-min-intensity: 3.0
     # 触发时按玩家位置烈度播放的预警播报音（资源包需含 tag0~tag4）
     announce:
       enable: false

@@ -104,6 +104,7 @@ public final class CountdownManager {
     private String soundNamespace; // 数字/间隔音事件命名空间 (如 yujing), 资源包可选
     private String tickSound; // 每秒报数开关: 非空才启用逐秒中文报数
     private long tickDelayMs; // 报数延迟(等预警音播完再开始), ms
+    private double tickMinIntensity = 3.0; // 预估烈度低于该值不播逐秒滴声/报数（无感、微有感）
     private boolean announceEnable;
     private final java.util.TreeMap<Integer, String> announceSounds = new java.util.TreeMap<>(); // 烈度档 → 播报音效 key
     private float soundVolume;
@@ -254,6 +255,7 @@ public final class CountdownManager {
         soundNamespace = plugin.getConfig().getString("Countdown.sound.namespace", "yujing");
         tickSound = plugin.getConfig().getString("Countdown.sound.tick", "");
         tickDelayMs = (long) (plugin.getConfig().getDouble("Countdown.sound.tick-delay-seconds", 6.5) * 1000);
+        tickMinIntensity = plugin.getConfig().getDouble("Countdown.sound.tick-min-intensity", 3.0);
         announceEnable = plugin.getConfig().getBoolean("Countdown.sound.announce.enable", false);
         soundVolume = (float) plugin.getConfig().getDouble("Countdown.sound.volume", 1.0);
         soundPitch = (float) plugin.getConfig().getDouble("Countdown.sound.pitch", 1.0);
@@ -1149,17 +1151,19 @@ public final class CountdownManager {
             }
             // 每秒报数: 预警音后(tickDelayMs)开始, 每秒播剩余秒数的中文数字(300ms 间隔序列);
             // 剩余 >99 秒时不逐秒报数字, 只播间隔音(滴滴, 小米 >99 秒播提示音)
+            // 无感/弱感（预估烈度 < tick-min-intensity，默认 3）不播逐秒滴声/报数
+            boolean tickSoundAllowed = cd.feltIntensity >= tickMinIntensity;
             if (vanillaFallbackActive()) {
                 // 原版音效降级: 触发连响播完(依烈度 0.4~1.6s)后开始, 每秒一声"滴" (<=99s), >99s 不逐秒
                 long burstEndMs = (announceBurstCount(cd.feltIntensity) - 1) * 400L + 500L;
-                if (now - cd.startEpochMs >= burstEndMs) {
+                if (tickSoundAllowed && now - cd.startEpochMs >= burstEndMs) {
                     long remainSecs = (cd.endEpochMs - now) / 1000;
                     if (remainSecs > 0 && remainSecs <= 99 && remainSecs != cd.lastVoiceSec) {
                         cd.lastVoiceSec = remainSecs;
                         playVanillaTick(player);
                     }
                 }
-            } else if (soundEnable && now - cd.startEpochMs >= tickDelayMs && tickSound != null && !tickSound.isBlank()) {
+            } else if (tickSoundAllowed && soundEnable && now - cd.startEpochMs >= tickDelayMs && tickSound != null && !tickSound.isBlank()) {
                 long remainSecs = (cd.endEpochMs - now) / 1000;
                 if (remainSecs > 0 && remainSecs != cd.lastVoiceSec) {
                     cd.lastVoiceSec = remainSecs;

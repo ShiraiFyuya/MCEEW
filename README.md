@@ -137,6 +137,8 @@ Countdown:
 
 `enable: false` 时由 `vanilla-fallback` 决定是否降级到原版音效，设成 `false` 就是完全静音。要听资源包中文语音需要**同时**打开 `Countdown.sound.enable: true` 与 `Countdown.sound.announce.enable: true`（两项默认都是 `false`）；改完执行 `/eew reload` 即可生效。
 
+**无感或弱感不滴声**：预估烈度低于 `Countdown.sound.tick-min-intensity`（默认 `3.0`，即无感 / 微有感）时，不播逐秒"滴"声和逐秒报数（两种音效模式都适用），只保留触发时的预警音与到达提示。设 `0` 可恢复始终逐秒。
+
 **可选资源包（二选一，事件都在 `yujing` 命名空间）**
 
 | 资源包 | 适用 | 下载 |
@@ -145,7 +147,8 @@ Countdown:
 | `MCEEW-yujing-sounds-CE-v2.0.0.zip` | CraftEngine | [Releases · v2.10.0-countdown](https://github.com/ShiraiFyuya/MCEEW/releases/download/v2.10.0-countdown/MCEEW-yujing-sounds-CE-v2.0.0.zip)（约 310 KB） |
 
 - 内容：数字 `one` ~ `ten`、间隔音 `di` / `didi` / `non`、预警音 `tag0` ~ `tag4`，共 19 个音效（另含 `wu`）
-- **命名空间**：统一为 `yujing`（`yujing:one` 等），配置默认 `namespace: "yujing"` 直接可用。旧版 v1.0 zip 注册在 `minecraft` 命名空间，继续用的话把 `namespace` 和 `announce` 键改成 `minecraft:` 即可\n- **兼容性**：v1.2 使用新版 `pack.mcmeta` 写法（`min_format` / `max_format`，覆盖 1.13 ~ 26.4.1 的资源包格式），并修正了 v1.1 的声音路径（`yujing:` 前缀）；v1.1 在 26.4.1 上会显示不兼容/损坏，请换用 v1.2
+- **命名空间**：统一为 `yujing`（`yujing:one` 等），配置默认 `namespace: "yujing"` 直接可用。旧版 v1.0 zip 注册在 `minecraft` 命名空间，继续用的话把 `namespace` 和 `announce` 键改成 `minecraft:` 即可
+- **兼容性**：v1.2 使用新版 `pack.mcmeta` 写法（`min_format` / `max_format`，覆盖 1.13 ~ 26.4.1 的资源包格式），并修正了 v1.1 的声音路径（`yujing:` 前缀）；v1.1 在 26.4.1 上会显示不兼容/损坏，请换用 v1.2
 
 安装：
 
@@ -163,6 +166,7 @@ Countdown:
     namespace: "yujing"      # 两种包都用 yujing（旧版 v1.0 zip 才需要 minecraft）
     tick: "on"               # 逐秒报数开关：非空即启用（值本身不参与播放）
     tick-delay-seconds: 6.5  # 等预警音播完再开始报数
+    tick-min-intensity: 3.0  # 预估烈度低于该值不播逐秒滴声/报数（默认 3 = 无感、微有感不响）
     announce:
       enable: true
       "1": "yujing:tag0"     # 烈度 1 → tag0
